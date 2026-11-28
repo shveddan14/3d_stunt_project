@@ -1,0 +1,359 @@
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Stunt.EditorTools
+{
+    /// <summary>
+    /// Збирає сцену першого прототипу: порожня парковка, байк із простих форм, камера і HUD.
+    /// Меню: Stunt → Build Parking Prototype. Можна запускати повторно — сцена перезбирається.
+    /// </summary>
+    public static class PrototypeSceneBuilder
+    {
+        const string ScenePath = "Assets/Scenes/Parking.unity";
+        const string MaterialsDir = "Assets/Materials";
+        const string VehiclesDir = "Assets/Vehicles";
+        const string ProfilePath = VehiclesDir + "/ElectroBike.asset";
+
+        static Material asphalt, lineWhite, lineYellow, curb, grass, metal, bikeBody, bikeDark, tire, jacket, pants, helmet;
+
+        [MenuItem("Stunt/Build Parking Prototype")]
+        public static void Build()
+        {
+            EnsureFolder("Assets/Scenes");
+            EnsureFolder(MaterialsDir);
+            EnsureFolder(VehiclesDir);
+            CreateMaterials();
+            var profile = LoadOrCreateProfile();
+
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+
+            SetupLight();
+            BuildParkingLot();
+            var bike = BuildBike(profile, new Vector3(-50f, 0f, 0f), 90f);
+            var cam = SetupCamera(bike);
+            BuildHud(bike);
+
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            AssetDatabase.SaveAssets();
+            Debug.Log("[Stunt] Сцену парковки зібрано: " + ScenePath);
+        }
+
+        /// <summary>Для запуску з командного рядка (-executeMethod).</summary>
+        public static void BuildFromCommandLine() => Build();
+
+        // ---------------------------------------------------------------- Матеріали
+
+        static void CreateMaterials()
+        {
+            asphalt = Mat("Asphalt", new Color(0.17f, 0.17f, 0.18f), 0.25f);
+            lineWhite = Mat("LineWhite", new Color(0.92f, 0.92f, 0.9f), 0.3f);
+            lineYellow = Mat("LineYellow", new Color(0.95f, 0.75f, 0.1f), 0.3f);
+            curb = Mat("Curb", new Color(0.62f, 0.62f, 0.6f), 0.1f);
+            grass = Mat("Grass", new Color(0.24f, 0.4f, 0.18f), 0.05f);
+            metal = Mat("Metal", new Color(0.45f, 0.47f, 0.5f), 0.6f, 0.8f);
+            bikeBody = Mat("BikeBody", new Color(0.95f, 0.45f, 0.08f), 0.65f);
+            bikeDark = Mat("BikeDark", new Color(0.08f, 0.08f, 0.09f), 0.4f, 0.3f);
+            tire = Mat("Tire", new Color(0.04f, 0.04f, 0.04f), 0.15f);
+            jacket = Mat("RiderJacket", new Color(0.12f, 0.3f, 0.75f), 0.3f);
+            pants = Mat("RiderPants", new Color(0.15f, 0.15f, 0.17f), 0.2f);
+            helmet = Mat("Helmet", new Color(0.95f, 0.95f, 0.95f), 0.85f);
+        }
+
+        static Material Mat(string name, Color color, float smoothness, float metallic = 0f)
+        {
+            string path = $"{MaterialsDir}/{name}.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                m = new Material(shader);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            m.SetColor("_BaseColor", color);
+            m.color = color;
+            m.SetFloat("_Smoothness", smoothness);
+            m.SetFloat("_Metallic", metallic);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        static VehicleProfile LoadOrCreateProfile()
+        {
+            var p = AssetDatabase.LoadAssetAtPath<VehicleProfile>(ProfilePath);
+            if (p != null) return p;
+            p = ScriptableObject.CreateInstance<VehicleProfile>();
+            p.displayName = "Електробайк";
+            AssetDatabase.CreateAsset(p, ProfilePath);
+            return p;
+        }
+
+        // ---------------------------------------------------------------- Оточення
+
+        static void SetupLight()
+        {
+            var light = Object.FindFirstObjectByType<Light>();
+            if (light == null) return;
+            light.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
+            light.shadows = LightShadows.Soft;
+            light.intensity = 1.6f;
+            light.color = new Color(1f, 0.96f, 0.9f);
+        }
+
+        static void BuildParkingLot()
+        {
+            var root = new GameObject("ParkingLot").transform;
+
+            const float sizeX = 140f, sizeZ = 100f;
+
+            var ground = Cube("Asphalt", root, new Vector3(0f, -0.5f, 0f), new Vector3(sizeX, 1f, sizeZ), asphalt, true);
+            ground.isStatic = true;
+            var lawn = Cube("Grass", root, new Vector3(0f, -0.52f, 0f), new Vector3(500f, 1f, 500f), grass, true);
+            lawn.isStatic = true;
+
+            // Бордюри по периметру.
+            float h = 0.16f, t = 0.35f;
+            Cube("Curb_N", root, new Vector3(0f, h / 2, sizeZ / 2 + t / 2), new Vector3(sizeX + 2 * t, h, t), curb, true);
+            Cube("Curb_S", root, new Vector3(0f, h / 2, -sizeZ / 2 - t / 2), new Vector3(sizeX + 2 * t, h, t), curb, true);
+            Cube("Curb_E", root, new Vector3(sizeX / 2 + t / 2, h / 2, 0f), new Vector3(t, h, sizeZ), curb, true);
+            Cube("Curb_W", root, new Vector3(-sizeX / 2 - t / 2, h / 2, 0f), new Vector3(t, h, sizeZ), curb, true);
+
+            // Два ряди паркомісць уздовж північного і південного країв.
+            var lines = new GameObject("Markings").transform;
+            lines.SetParent(root, false);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float zEdge = side * (sizeZ / 2 - 2.5f - 1f);
+                for (float x = -60f; x <= 60.01f; x += 2.7f)
+                    Line(lines, new Vector3(x, 0f, zEdge), new Vector3(0.12f, 5f), lineWhite);
+                Line(lines, new Vector3(0f, 0f, zEdge - side * 2.5f), new Vector3(120f, 0.12f), lineWhite);
+                // Острівець з бордюром між рядами й проїздом.
+                Cube($"Island_{side}", root, new Vector3(0f, h / 2, side * (sizeZ / 2 - 12f)),
+                    new Vector3(80f, h, 1.2f), curb, true);
+            }
+
+            // Пунктир по центру проїзду — зручна лінія для прямого вілі.
+            for (float x = -64f; x <= 64f; x += 6f)
+                Line(lines, new Vector3(x, 0f, 0f), new Vector3(3f, 0.15f), lineYellow);
+
+            // Коло для «кола у вілі».
+            const float r = 12f;
+            Vector3 c = new Vector3(42f, 0f, 22f);
+            for (int i = 0; i < 48; i++)
+            {
+                float a = i / 48f * Mathf.PI * 2f;
+                var pos = c + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
+                var line = Line(lines, pos, new Vector3(0.15f, 0.9f), lineWhite);
+                line.transform.rotation = Quaternion.LookRotation(new Vector3(-Mathf.Sin(a), 0f, Mathf.Cos(a)));
+            }
+
+            // Стартовий квадрат.
+            Line(lines, new Vector3(-50f, 0f, -1.5f), new Vector3(3f, 0.15f), lineWhite);
+            Line(lines, new Vector3(-50f, 0f, 1.5f), new Vector3(3f, 0.15f), lineWhite);
+            Line(lines, new Vector3(-51.5f, 0f, 0f), new Vector3(0.15f, 3f), lineWhite);
+
+            // Ліхтарі для масштабу.
+            var lamps = new GameObject("Lamps").transform;
+            lamps.SetParent(root, false);
+            for (float x = -60f; x <= 60.01f; x += 30f)
+            {
+                foreach (float z in new[] { -sizeZ / 2 + 1.2f, sizeZ / 2 - 1.2f })
+                {
+                    var pole = Primitive(PrimitiveType.Cylinder, "LampPole", lamps,
+                        new Vector3(x, 3f, z), new Vector3(0.18f, 3f, 0.18f), metal, true);
+                    pole.isStatic = true;
+                    Cube("LampHead", pole.transform.parent, new Vector3(x, 6.05f, z - Mathf.Sign(z) * 0.6f),
+                        new Vector3(0.35f, 0.15f, 1.4f), metal, false);
+                }
+            }
+        }
+
+        static GameObject Line(Transform parent, Vector3 pos, Vector2 sizeXZ, Material m) =>
+            Cube("Line", parent, new Vector3(pos.x, 0.005f, pos.z), new Vector3(sizeXZ.x, 0.01f, sizeXZ.y), m, false);
+
+        // ---------------------------------------------------------------- Байк
+
+        static WheelieBike BuildBike(VehicleProfile profile, Vector3 position, float yaw)
+        {
+            float R = profile.wheelRadius;
+            float half = profile.wheelbase / 2f;
+
+            var root = new GameObject("Bike");
+            root.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+
+            var rb = root.AddComponent<Rigidbody>();
+            rb.mass = 110f;
+            rb.linearDamping = 0f;
+            rb.angularDamping = 0f;
+
+            var col = root.AddComponent<BoxCollider>();
+            col.size = new Vector3(0.45f, 0.9f, profile.wheelbase + 2f * R);
+            col.center = new Vector3(0f, 0.45f, 0f);
+            var slick = new PhysicsMaterial("BikeSlick")
+            {
+                dynamicFriction = 0f,
+                staticFriction = 0f,
+                bounciness = 0f,
+                frictionCombine = PhysicsMaterialCombine.Minimum,
+                bounceCombine = PhysicsMaterialCombine.Minimum,
+            };
+            string slickPath = MaterialsDir + "/BikeSlick.physicMaterial";
+            AssetDatabase.DeleteAsset(slickPath);
+            AssetDatabase.CreateAsset(slick, slickPath);
+            col.sharedMaterial = slick;
+
+            var input = root.AddComponent<BikeInput>();
+            var bike = root.AddComponent<WheelieBike>();
+            bike.profile = profile;
+            bike.input = input;
+
+            var rollPivot = Empty("RollPivot", root.transform, Vector3.zero);
+            var pitchPivot = Empty("PitchPivot", rollPivot, new Vector3(0f, R, -half));
+            var model = Empty("Model", pitchPivot, new Vector3(0f, -R, half));
+
+            // Колеса.
+            var rearWheel = Wheel("RearWheel", model, new Vector3(0f, R, -half), R);
+            var frontWheel = Wheel("FrontWheel", model, new Vector3(0f, R, half), R);
+
+            // Рама, батарея, сидіння.
+            Cube("Battery", model, new Vector3(0f, 0.68f, 0.02f), new Vector3(0.26f, 0.34f, 0.62f), bikeDark, false);
+            Cube("Tank", model, new Vector3(0f, 0.9f, 0.12f), new Vector3(0.3f, 0.16f, 0.62f), bikeBody, false,
+                Quaternion.Euler(-8f, 0f, 0f));
+            Cube("Seat", model, new Vector3(0f, 0.95f, -0.32f), new Vector3(0.24f, 0.08f, 0.68f), bikeDark, false);
+            Cube("RearFender", model, new Vector3(0f, 0.86f, -0.72f), new Vector3(0.2f, 0.05f, 0.45f), bikeBody, false,
+                Quaternion.Euler(12f, 0f, 0f));
+            Cube("SideCover_L", model, new Vector3(-0.14f, 0.78f, -0.28f), new Vector3(0.03f, 0.2f, 0.4f), bikeBody, false);
+            Cube("SideCover_R", model, new Vector3(0.14f, 0.78f, -0.28f), new Vector3(0.03f, 0.2f, 0.4f), bikeBody, false);
+            Bar("Swingarm_L", model, new Vector3(-0.09f, R, -half), new Vector3(-0.09f, 0.55f, -0.05f), 0.06f, metal);
+            Bar("Swingarm_R", model, new Vector3(0.09f, R, -half), new Vector3(0.09f, 0.55f, -0.05f), 0.06f, metal);
+            Bar("Shock", model, new Vector3(0f, 0.5f, -0.3f), new Vector3(0f, 0.88f, -0.12f), 0.05f, lineYellow);
+
+            // Вилка, кермо, переднє крило, фара.
+            Vector3 forkTop = new Vector3(0f, 1.08f, half - 0.2f);
+            Bar("Fork_L", model, new Vector3(-0.09f, R, half), forkTop + new Vector3(-0.09f, 0f, 0f), 0.05f, metal);
+            Bar("Fork_R", model, new Vector3(0.09f, R, half), forkTop + new Vector3(0.09f, 0f, 0f), 0.05f, metal);
+            Cube("Handlebar", model, forkTop + new Vector3(0f, 0.04f, -0.02f), new Vector3(0.72f, 0.035f, 0.035f), bikeDark, false);
+            Cube("FrontFender", model, new Vector3(0f, R + 0.42f, half + 0.02f), new Vector3(0.16f, 0.04f, 0.42f), bikeBody, false,
+                Quaternion.Euler(-10f, 0f, 0f));
+            Cube("Headlight", model, forkTop + new Vector3(0f, -0.14f, 0.07f), new Vector3(0.2f, 0.16f, 0.06f), lineWhite, false);
+
+            // Вершник.
+            var rider = Empty("Rider", model, Vector3.zero);
+            var body = Empty("RiderBody", rider, Vector3.zero);
+            Bar("Thigh_L", body, new Vector3(-0.15f, 1.0f, -0.25f), new Vector3(-0.17f, 0.85f, 0.15f), 0.15f, pants);
+            Bar("Thigh_R", body, new Vector3(0.15f, 1.0f, -0.25f), new Vector3(0.17f, 0.85f, 0.15f), 0.15f, pants);
+            Bar("Shin_L", body, new Vector3(-0.17f, 0.85f, 0.15f), new Vector3(-0.18f, 0.42f, -0.02f), 0.13f, pants);
+            Bar("Shin_R", body, new Vector3(0.17f, 0.85f, 0.15f), new Vector3(0.18f, 0.42f, -0.02f), 0.13f, pants);
+            Cube("Torso", body, new Vector3(0f, 1.3f, -0.17f), new Vector3(0.42f, 0.58f, 0.25f), jacket, false,
+                Quaternion.Euler(22f, 0f, 0f));
+            Vector3 shoulder = new Vector3(0.21f, 1.52f, -0.06f);
+            Vector3 grip = forkTop + new Vector3(0.3f, 0.04f, -0.02f);
+            Bar("Arm_L", body, Mirror(shoulder), Mirror(grip), 0.1f, jacket);
+            Bar("Arm_R", body, shoulder, grip, 0.1f, jacket);
+            Primitive(PrimitiveType.Sphere, "Helmet", body, new Vector3(0f, 1.78f, -0.02f), Vector3.one * 0.3f, helmet, false);
+            Cube("Visor", body, new Vector3(0f, 1.77f, 0.12f), new Vector3(0.22f, 0.09f, 0.04f), bikeDark, false);
+
+            bike.rollPivot = rollPivot;
+            bike.pitchPivot = pitchPivot;
+            bike.rearWheel = rearWheel;
+            bike.frontWheel = frontWheel;
+            bike.rider = rider;
+            bike.riderBody = body;
+
+            var scoring = root.AddComponent<WheelieScoring>();
+            scoring.bike = bike;
+            return bike;
+        }
+
+        static Vector3 Mirror(Vector3 v) => new Vector3(-v.x, v.y, v.z);
+
+        static Transform Wheel(string name, Transform parent, Vector3 axle, float radius)
+        {
+            var w = Empty(name, parent, axle);
+            Primitive(PrimitiveType.Cylinder, "Tire", w, Vector3.zero,
+                new Vector3(radius * 2f, 0.06f, radius * 2f), tire, false, Quaternion.Euler(0f, 0f, 90f));
+            Primitive(PrimitiveType.Cylinder, "Rim", w, Vector3.zero,
+                new Vector3(radius * 1.35f, 0.065f, radius * 1.35f), metal, false, Quaternion.Euler(0f, 0f, 90f));
+            Cube("Spoke", w, Vector3.zero, new Vector3(0.14f, radius * 1.3f, 0.05f), bikeDark, false);
+            Cube("Spoke2", w, Vector3.zero, new Vector3(0.14f, 0.05f, radius * 1.3f), bikeDark, false);
+            return w;
+        }
+
+        // ---------------------------------------------------------------- Камера і HUD
+
+        static FollowCamera SetupCamera(WheelieBike bike)
+        {
+            var camGo = GameObject.Find("Main Camera");
+            if (camGo == null)
+            {
+                camGo = new GameObject("Main Camera") { tag = "MainCamera" };
+                camGo.AddComponent<Camera>();
+                camGo.AddComponent<AudioListener>();
+            }
+            var cam = camGo.GetComponent<Camera>();
+            cam.fieldOfView = 62f;
+            cam.farClipPlane = 1000f;
+            var follow = camGo.GetComponent<FollowCamera>();
+            if (follow == null) follow = camGo.AddComponent<FollowCamera>();
+            follow.bike = bike;
+            follow.Snap();
+            return follow;
+        }
+
+        static void BuildHud(WheelieBike bike)
+        {
+            var go = new GameObject("HUD");
+            var hud = go.AddComponent<StuntHUD>();
+            hud.bike = bike;
+            hud.scoring = bike.GetComponent<WheelieScoring>();
+        }
+
+        // ---------------------------------------------------------------- Хелпери
+
+        static Transform Empty(string name, Transform parent, Vector3 localPos)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(parent, false);
+            t.localPosition = localPos;
+            return t;
+        }
+
+        static GameObject Cube(string name, Transform parent, Vector3 localPos, Vector3 scale, Material m, bool collider,
+            Quaternion? rot = null) =>
+            Primitive(PrimitiveType.Cube, name, parent, localPos, scale, m, collider, rot);
+
+        static GameObject Primitive(PrimitiveType type, string name, Transform parent, Vector3 localPos, Vector3 scale,
+            Material m, bool collider, Quaternion? rot = null)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = rot ?? Quaternion.identity;
+            go.transform.localScale = scale;
+            go.GetComponent<MeshRenderer>().sharedMaterial = m;
+            if (!collider) Object.DestroyImmediate(go.GetComponent<Collider>());
+            return go;
+        }
+
+        /// <summary>Брусок між двома точками (у локальних координатах батька).</summary>
+        static GameObject Bar(string name, Transform parent, Vector3 from, Vector3 to, float thickness, Material m)
+        {
+            Vector3 d = to - from;
+            return Cube(name, parent, (from + to) * 0.5f, new Vector3(thickness, thickness, d.magnitude), m, false,
+                Quaternion.LookRotation(d.normalized, Vector3.up));
+        }
+
+        static void EnsureFolder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path)) return;
+            string parent = Path.GetDirectoryName(path)?.Replace('\\', '/');
+            string leaf = Path.GetFileName(path);
+            if (!string.IsNullOrEmpty(parent) && !AssetDatabase.IsValidFolder(parent)) EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, leaf);
+        }
+    }
+}

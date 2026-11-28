@@ -1,0 +1,68 @@
+using UnityEngine;
+
+namespace Stunt
+{
+    /// <summary>
+    /// Налаштування одного транспорту. Самокат і пітбайк пізніше — просто інші ассети цього типу.
+    /// Кути в градусах, моменти в град/с².
+    /// </summary>
+    [CreateAssetMenu(menuName = "Stunt/Vehicle Profile", fileName = "VehicleProfile")]
+    public class VehicleProfile : ScriptableObject
+    {
+        [Header("Назва")]
+        public string displayName = "Електробайк";
+
+        [Header("Рух")]
+        public float maxSpeedKmh = 80f;
+        [Tooltip("Прискорення на повному газу з місця, м/с².")]
+        public float maxAccel = 7.5f;
+        public float rearBrakeDecel = 6f;
+        public float frontBrakeDecel = 9f;
+        [Tooltip("Сповільнення накатом (опір кочення + повітря), м/с².")]
+        public float coastDecel = 0.6f;
+        public float airDragK = 0.0025f;
+        [Tooltip("Швидкість повороту на низькій швидкості, град/с.")]
+        public float steerRate = 95f;
+        [Tooltip("Наскільки поворот слабшає на максимальній швидкості (0..1).")]
+        public float steerAtTopSpeed = 0.35f;
+        [Tooltip("Множник повороту у вілі.")]
+        public float wheelieSteerFactor = 0.55f;
+
+        [Header("Вілі")]
+        [Tooltip("Кут, на якому гравітація не тягне ні вперед, ні назад.")]
+        public float balancePoint = 78f;
+        [Tooltip("Наскільки сильно гравітація повертає переднє колесо вниз.")]
+        public float gravityTorque = 260f;
+        [Tooltip("Підйом від газу на малій швидкості. Працює лише коли переднє колесо вже в повітрі.")]
+        public float wheelieTorque = 270f;
+        [Tooltip("Частка підйому від газу, що лишається на максимальній швидкості.")]
+        public float wheelieTorqueAtTopSpeed = 0.8f;
+        [Tooltip("Ривок на Ctrl: швидкість, з якою вилітає переднє колесо, град/с (на повному газу).")]
+        public float popImpulse = 90f;
+        [Tooltip("Частка ривка без газу.")]
+        public float popWithoutThrottle = 0.4f;
+        [Tooltip("Пауза між ривками, с.")]
+        public float popCooldown = 0.5f;
+        [Tooltip("Як сильно заднє гальмо опускає переднє колесо.")]
+        public float brakePitchTorque = 380f;
+        public float pitchDamping = 3f;
+        [Tooltip("На скільки градусів за точку балансу можна зайти до перекидання.")]
+        public float crashMargin = 22f;
+        [Tooltip("Швидкість падіння переднього колеса (град/с), вище якої приземлення жорстке.")]
+        public float hardLandingSpeed = 140f;
+        [Tooltip("З якого кута рахується вілі.")]
+        public float minWheelieAngle = 6f;
+        [Tooltip("Ширина зони «12 годин» навколо точки балансу (±).")]
+        public float twelveOClockWindow = 6f;
+
+        [Header("Геометрія")]
+        public float wheelRadius = 0.35f;
+        public float wheelbase = 1.25f;
+
+        public float MaxSpeed => maxSpeedKmh / 3.6f;
+        public float CrashAngle => balancePoint + crashMargin;
+        /// <summary>Зелена зона на індикаторі.</summary>
+        public float GreenZoneMin => balancePoint - 15f;
+        public float GreenZoneMax => balancePoint + 4f;
+    }
+}

@@ -1,0 +1,98 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Stunt
+{
+    /// <summary>
+    /// Збирає керування з клавіатури та геймпада. Клавіатурний газ і нахил наростають плавно,
+    /// бо від різкого 0→1 вілі неможливо контролювати.
+    /// </summary>
+    public class BikeInput : MonoBehaviour
+    {
+        public float keyboardThrottleRise = 2.2f;
+        public float keyboardThrottleFall = 5f;
+
+        /// <summary>0..1</summary>
+        public float Throttle { get; private set; }
+        /// <summary>0..1</summary>
+        public float RearBrake { get; private set; }
+        /// <summary>0..1</summary>
+        public float FrontBrake { get; private set; }
+        /// <summary>-1 вліво .. 1 вправо</summary>
+        public float Steer { get; private set; }
+        /// <summary>Ривок, щоб вирвати переднє колесо (Ctrl / X на геймпаді).</summary>
+        public bool PopPressed { get; private set; }
+        public bool StandPressed { get; private set; }
+        public bool RespawnPressed { get; private set; }
+
+        float kbThrottle;
+
+        void Update()
+        {
+            var kb = Keyboard.current;
+            var pad = Gamepad.current;
+            float dt = Time.deltaTime;
+
+            float throttle = 0f, rear = 0f, front = 0f, steer = 0f;
+            bool stand = false, respawn = false, pop = false;
+
+            if (kb != null)
+            {
+                bool w = kb.wKey.isPressed;
+                kbThrottle = Mathf.MoveTowards(kbThrottle, w ? 1f : 0f,
+                    (w ? keyboardThrottleRise : keyboardThrottleFall) * dt);
+                throttle = kbThrottle;
+
+                if (kb.sKey.isPressed) rear = 1f;
+                if (kb.spaceKey.isPressed) front = 1f;
+                steer += (kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f);
+
+                pop |= kb.leftCtrlKey.wasPressedThisFrame || kb.rightCtrlKey.wasPressedThisFrame;
+                stand |= kb.eKey.wasPressedThisFrame;
+                respawn |= kb.rKey.wasPressedThisFrame;
+            }
+
+            if (pad != null)
+            {
+                throttle = Mathf.Max(throttle, pad.rightTrigger.ReadValue());
+                rear = Mathf.Max(rear, pad.leftTrigger.ReadValue());
+                front = Mathf.Max(front, pad.buttonSouth.ReadValue());
+                float sx = pad.leftStick.ReadValue().x;
+                if (Mathf.Abs(sx) > Mathf.Abs(steer)) steer = sx;
+                pop |= pad.buttonWest.wasPressedThisFrame;
+                stand |= pad.buttonNorth.wasPressedThisFrame;
+                respawn |= pad.selectButton.wasPressedThisFrame;
+            }
+
+            Throttle = throttle;
+            RearBrake = rear;
+            FrontBrake = front;
+            Steer = Mathf.Clamp(steer, -1f, 1f);
+            // Кнопки «натиснуто в цьому кадрі» накопичуємо, поки їх не забере FixedUpdate.
+            PopPressed |= pop;
+            StandPressed |= stand;
+            RespawnPressed |= respawn;
+        }
+
+        public bool ConsumePop()
+        {
+            bool v = PopPressed;
+            PopPressed = false;
+            return v;
+        }
+
+        public bool ConsumeStand()
+        {
+            bool v = StandPressed;
+            StandPressed = false;
+            return v;
+        }
+
+        public bool ConsumeRespawn()
+        {
+            bool v = RespawnPressed;
+            RespawnPressed = false;
+            return v;
+        }
+    }
+}

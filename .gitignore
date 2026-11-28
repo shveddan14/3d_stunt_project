@@ -1,0 +1,59 @@
+# Unity: згенеровані папки, які Unity відтворює сама
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Скріншоти з тестів
+/Screenshots/
+
+# Asset Store tools
+/[Aa]ssets/AssetStoreTools*
+
+# Файли IDE, які Unity генерує сама
+.vs/
+.vscode/
+.idea/
+.gradle/
+ExportedObj/
+.consulo/
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Метадані налагодження
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# Звіти про падіння
+sysinfo.txt
+
+# Збірки
+*.apk
+*.aab
+*.unitypackage
+*.app
+
+# Crashlytics
+crashlytics-build.properties
+
+# macOS
+.DS_Store

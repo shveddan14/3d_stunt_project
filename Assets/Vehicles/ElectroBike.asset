@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7751102a963264032ae0a5981b78c245, type: 3}
+  m_Name: ElectroBike
+  m_EditorClassIdentifier: Assembly-CSharp::Stunt.VehicleProfile
+  displayName: "\u0415\u043B\u0435\u043A\u0442\u0440\u043E\u0431\u0430\u0439\u043A"
+  maxSpeedKmh: 80
+  maxAccel: 7.5
+  rearBrakeDecel: 6
+  frontBrakeDecel: 9
+  coastDecel: 0.6
+  airDragK: 0.0025
+  steerRate: 95
+  steerAtTopSpeed: 0.35
+  wheelieSteerFactor: 0.55
+  balancePoint: 78
+  gravityTorque: 260
+  wheelieTorque: 270
+  wheelieTorqueAtTopSpeed: 0.8
+  popImpulse: 90
+  popWithoutThrottle: 0.4
+  popCooldown: 0.5
+  brakePitchTorque: 380
+  pitchDamping: 3
+  crashMargin: 22
+  hardLandingSpeed: 140
+  minWheelieAngle: 6
+  twelveOClockWindow: 6
+  wheelRadius: 0.35
+  wheelbase: 1.25
