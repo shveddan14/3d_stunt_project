@@ -16,9 +16,8 @@ namespace Stunt.EditorTools
         const string ScenePath = "Assets/Scenes/Parking.unity";
         const string MaterialsDir = "Assets/Materials";
         const string VehiclesDir = "Assets/Vehicles";
-        const string ProfilePath = VehiclesDir + "/ElectroBike.asset";
-
-        static Material asphalt, lineWhite, lineYellow, curb, grass, metal, bikeBody, bikeDark, tire, jacket, pants, helmet;
+        static Material asphalt, lineWhite, lineYellow, curb, grass, metal, bikeBody, bikeDark, tire, jacket, pants, helmet,
+            pitBody, scooterBody;
 
         [MenuItem("Stunt/Build Parking Prototype")]
         public static void Build()
@@ -27,13 +26,15 @@ namespace Stunt.EditorTools
             EnsureFolder(MaterialsDir);
             EnsureFolder(VehiclesDir);
             CreateMaterials();
-            var profile = LoadOrCreateProfile();
+            var scooter = LoadOrCreateProfile("Scooter", SetupScooter);
+            var pitBike = LoadOrCreateProfile("PitBike", SetupPitBike);
+            var electro = LoadOrCreateProfile("ElectroBike", p => p.displayName = "Електробайк");
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
             SetupLight();
             BuildParkingLot();
-            var bike = BuildBike(profile, new Vector3(-50f, 0f, 0f), 90f);
+            var bike = BuildBike(scooter, pitBike, electro, new Vector3(-50f, 0f, 0f), 90f);
             var cam = SetupCamera(bike);
             BuildHud(bike);
 
@@ -62,6 +63,8 @@ namespace Stunt.EditorTools
             jacket = Mat("RiderJacket", new Color(0.12f, 0.3f, 0.75f), 0.3f);
             pants = Mat("RiderPants", new Color(0.15f, 0.15f, 0.17f), 0.2f);
             helmet = Mat("Helmet", new Color(0.95f, 0.95f, 0.95f), 0.85f);
+            pitBody = Mat("PitBikeBody", new Color(0.85f, 0.1f, 0.12f), 0.7f);
+            scooterBody = Mat("ScooterBody", new Color(0.1f, 0.65f, 0.62f), 0.6f);
         }
 
         static Material Mat(string name, Color color, float smoothness, float metallic = 0f)
@@ -82,14 +85,77 @@ namespace Stunt.EditorTools
             return m;
         }
 
-        static VehicleProfile LoadOrCreateProfile()
+        /// <summary>Бере існуючий профіль (щоб не затерти ручні налаштування) або створює новий.</summary>
+        static VehicleProfile LoadOrCreateProfile(string name, System.Action<VehicleProfile> setup)
         {
-            var p = AssetDatabase.LoadAssetAtPath<VehicleProfile>(ProfilePath);
+            string path = $"{VehiclesDir}/{name}.asset";
+            var p = AssetDatabase.LoadAssetAtPath<VehicleProfile>(path);
             if (p != null) return p;
             p = ScriptableObject.CreateInstance<VehicleProfile>();
-            p.displayName = "Електробайк";
-            AssetDatabase.CreateAsset(p, ProfilePath);
+            setup(p);
+            AssetDatabase.CreateAsset(p, path);
             return p;
+        }
+
+        /// <summary>Самокат: легко вирвати колесо ривком тіла, але вузька капризна зона балансу. Їдуть стоячи.</summary>
+        static void SetupScooter(VehicleProfile p)
+        {
+            p.displayName = "Електросамокат";
+            p.alwaysStanding = true;
+            p.maxSpeedKmh = 45f;
+            p.maxAccel = 4.5f;
+            p.rearBrakeDecel = 5f;
+            p.frontBrakeDecel = 7f;
+            p.steerRate = 120f;
+            p.steerAtTopSpeed = 0.5f;
+            p.wheelieSteerFactor = 0.8f;
+            p.balancePoint = 70f;
+            p.gravityTorque = 380f;
+            p.wheelieTorque = 245f;
+            p.wheelieTorqueAtTopSpeed = 0.7f;
+            p.popImpulse = 150f;
+            p.popWithoutThrottle = 0.8f;
+            p.popCooldown = 0.4f;
+            p.brakePitchTorque = 450f;
+            p.pitchDamping = 1.8f;
+            p.crashMargin = 12f;
+            p.hardLandingSpeed = 160f;
+            p.twelveOClockWindow = 4f;
+            p.stoppieBalancePoint = 45f;
+            p.stoppieGravityTorque = 300f;
+            p.stoppieTorque = 350f;
+            p.stoppieFullSpeed = 4f;
+            p.stoppieBrakeDecel = 5f;
+            p.stoppiePivotRate = 220f;
+            p.stoppieCrashMargin = 15f;
+            p.minStoppieAngle = 4f;
+            p.wheelRadius = 0.12f;
+            p.wheelbase = 0.9f;
+        }
+
+        /// <summary>Пітбайк: класичне вілі кидком зчеплення, 4 передачі, середня зона балансу.</summary>
+        static void SetupPitBike(VehicleProfile p)
+        {
+            p.displayName = "Пітбайк";
+            p.hasClutch = true;
+            p.gears = 4;
+            p.shiftCutTime = 0.25f;
+            p.clutchPopImpulse = 110f;
+            p.maxSpeedKmh = 70f;
+            p.maxAccel = 6.5f;
+            p.rearBrakeDecel = 6f;
+            p.frontBrakeDecel = 9f;
+            p.steerRate = 100f;
+            p.balancePoint = 75f;
+            p.gravityTorque = 280f;
+            p.wheelieTorque = 240f;
+            p.wheelieTorqueAtTopSpeed = 0.75f;
+            p.popImpulse = 60f;
+            p.brakePitchTorque = 360f;
+            p.pitchDamping = 3f;
+            p.crashMargin = 18f;
+            p.wheelRadius = 0.322f;
+            p.wheelbase = 1.15f;
         }
 
         // ---------------------------------------------------------------- Оточення
@@ -177,11 +243,9 @@ namespace Stunt.EditorTools
 
         // ---------------------------------------------------------------- Байк
 
-        static WheelieBike BuildBike(VehicleProfile profile, Vector3 position, float yaw)
+        static WheelieBike BuildBike(VehicleProfile scooter, VehicleProfile pitBike, VehicleProfile electro,
+            Vector3 position, float yaw)
         {
-            float R = profile.wheelRadius;
-            float half = profile.wheelbase / 2f;
-
             var root = new GameObject("Bike");
             root.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
 
@@ -190,8 +254,9 @@ namespace Stunt.EditorTools
             rb.linearDamping = 0f;
             rb.angularDamping = 0f;
 
+            // Розмір коробки WheelieBike підлаштує під вибраний транспорт.
             var col = root.AddComponent<BoxCollider>();
-            col.size = new Vector3(0.45f, 0.9f, profile.wheelbase + 2f * R);
+            col.size = new Vector3(0.45f, 0.9f, electro.wheelbase + 2f * electro.wheelRadius);
             col.center = new Vector3(0f, 0.45f, 0f);
             var slick = new PhysicsMaterial("BikeSlick")
             {
@@ -208,40 +273,84 @@ namespace Stunt.EditorTools
 
             var input = root.AddComponent<BikeInput>();
             var bike = root.AddComponent<WheelieBike>();
-            bike.profile = profile;
             bike.input = input;
 
             var rollPivot = Empty("RollPivot", root.transform, Vector3.zero);
-            var pitchPivot = Empty("PitchPivot", rollPivot, new Vector3(0f, R, -half));
-            var model = Empty("Model", pitchPivot, new Vector3(0f, -R, half));
+            var pitchPivot = Empty("PitchPivot", rollPivot,
+                new Vector3(0f, electro.wheelRadius, -electro.wheelbase * 0.5f));
 
-            // Колеса.
+            bike.rollPivot = rollPivot;
+            bike.pitchPivot = pitchPivot;
+            bike.vehicles = new[]
+            {
+                new VehicleSlot { profile = scooter, visual = BuildScooterModel(pitchPivot, scooter) },
+                new VehicleSlot { profile = pitBike, visual = BuildMotoModel("PitBikeModel", pitchPivot, pitBike, pitBody, true) },
+                new VehicleSlot { profile = electro, visual = BuildMotoModel("ElectroBikeModel", pitchPivot, electro, bikeBody, false) },
+            };
+            bike.startVehicle = 2;
+            bike.profile = electro;
+
+            var scoring = root.AddComponent<WheelieScoring>();
+            scoring.bike = bike;
+            return bike;
+        }
+
+        /// <summary>Корінь моделі: стоїть так, щоб задня вісь збігалась з PitchPivot.</summary>
+        static VehicleVisual ModelRoot(string name, Transform pitchPivot, VehicleProfile p)
+        {
+            var t = Empty(name, pitchPivot, new Vector3(0f, -p.wheelRadius, p.wheelbase * 0.5f));
+            return t.gameObject.AddComponent<VehicleVisual>();
+        }
+
+        /// <summary>
+        /// Мотоцикл (електробайк або пітбайк). Деталі задані в розмірах електробайка, а пітбайк —
+        /// та сама рама, зменшена до своїх коліс і бази.
+        /// </summary>
+        static VehicleVisual BuildMotoModel(string name, Transform pitchPivot, VehicleProfile p, Material bodyMat, bool petrol)
+        {
+            var visual = ModelRoot(name, pitchPivot, p);
+            const float R = 0.35f, half = 0.625f; // розміри електробайка
+            float k = p.wheelbase / (2f * half);
+            var model = Empty("Scaled", visual.transform, Vector3.zero);
+            model.localScale = Vector3.one * k;
+
             var rearWheel = Wheel("RearWheel", model, new Vector3(0f, R, -half), R);
             var frontWheel = Wheel("FrontWheel", model, new Vector3(0f, R, half), R);
 
-            // Рама, батарея, сидіння.
-            Cube("Battery", model, new Vector3(0f, 0.68f, 0.02f), new Vector3(0.26f, 0.34f, 0.62f), bikeDark, false);
-            Cube("Tank", model, new Vector3(0f, 0.9f, 0.12f), new Vector3(0.3f, 0.16f, 0.62f), bikeBody, false,
-                Quaternion.Euler(-8f, 0f, 0f));
+            if (petrol)
+            {
+                // Двигун, вихлопна труба і бак.
+                Cube("Engine", model, new Vector3(0f, 0.6f, 0.02f), new Vector3(0.26f, 0.3f, 0.4f), metal, false);
+                Cube("Cylinder", model, new Vector3(0f, 0.8f, 0.18f), new Vector3(0.2f, 0.18f, 0.2f), metal, false,
+                    Quaternion.Euler(-25f, 0f, 0f));
+                Bar("Exhaust", model, new Vector3(0.12f, 0.62f, 0.15f), new Vector3(0.16f, 0.78f, -0.62f), 0.07f, metal);
+                Cube("Tank", model, new Vector3(0f, 0.95f, 0.12f), new Vector3(0.32f, 0.2f, 0.5f), bodyMat, false,
+                    Quaternion.Euler(-8f, 0f, 0f));
+            }
+            else
+            {
+                Cube("Battery", model, new Vector3(0f, 0.68f, 0.02f), new Vector3(0.26f, 0.34f, 0.62f), bikeDark, false);
+                Cube("Tank", model, new Vector3(0f, 0.9f, 0.12f), new Vector3(0.3f, 0.16f, 0.62f), bodyMat, false,
+                    Quaternion.Euler(-8f, 0f, 0f));
+            }
             Cube("Seat", model, new Vector3(0f, 0.95f, -0.32f), new Vector3(0.24f, 0.08f, 0.68f), bikeDark, false);
-            Cube("RearFender", model, new Vector3(0f, 0.86f, -0.72f), new Vector3(0.2f, 0.05f, 0.45f), bikeBody, false,
+            Cube("RearFender", model, new Vector3(0f, 0.86f, -0.72f), new Vector3(0.2f, 0.05f, 0.45f), bodyMat, false,
                 Quaternion.Euler(12f, 0f, 0f));
-            Cube("SideCover_L", model, new Vector3(-0.14f, 0.78f, -0.28f), new Vector3(0.03f, 0.2f, 0.4f), bikeBody, false);
-            Cube("SideCover_R", model, new Vector3(0.14f, 0.78f, -0.28f), new Vector3(0.03f, 0.2f, 0.4f), bikeBody, false);
+            Cube("SideCover_L", model, new Vector3(-0.14f, 0.78f, -0.28f), new Vector3(0.03f, 0.2f, 0.4f), bodyMat, false);
+            Cube("SideCover_R", model, new Vector3(0.14f, 0.78f, -0.28f), new Vector3(0.03f, 0.2f, 0.4f), bodyMat, false);
             Bar("Swingarm_L", model, new Vector3(-0.09f, R, -half), new Vector3(-0.09f, 0.55f, -0.05f), 0.06f, metal);
             Bar("Swingarm_R", model, new Vector3(0.09f, R, -half), new Vector3(0.09f, 0.55f, -0.05f), 0.06f, metal);
             Bar("Shock", model, new Vector3(0f, 0.5f, -0.3f), new Vector3(0f, 0.88f, -0.12f), 0.05f, lineYellow);
 
-            // Вилка, кермо, переднє крило, фара.
             Vector3 forkTop = new Vector3(0f, 1.08f, half - 0.2f);
             Bar("Fork_L", model, new Vector3(-0.09f, R, half), forkTop + new Vector3(-0.09f, 0f, 0f), 0.05f, metal);
             Bar("Fork_R", model, new Vector3(0.09f, R, half), forkTop + new Vector3(0.09f, 0f, 0f), 0.05f, metal);
             Cube("Handlebar", model, forkTop + new Vector3(0f, 0.04f, -0.02f), new Vector3(0.72f, 0.035f, 0.035f), bikeDark, false);
-            Cube("FrontFender", model, new Vector3(0f, R + 0.42f, half + 0.02f), new Vector3(0.16f, 0.04f, 0.42f), bikeBody, false,
+            Cube("FrontFender", model, new Vector3(0f, R + 0.42f, half + 0.02f), new Vector3(0.16f, 0.04f, 0.42f), bodyMat, false,
                 Quaternion.Euler(-10f, 0f, 0f));
             Cube("Headlight", model, forkTop + new Vector3(0f, -0.14f, 0.07f), new Vector3(0.2f, 0.16f, 0.06f), lineWhite, false);
 
-            // Вершник.
+            // Вершник сидить.
             var rider = Empty("Rider", model, Vector3.zero);
             var body = Empty("RiderBody", rider, Vector3.zero);
             Bar("Thigh_L", body, new Vector3(-0.15f, 1.0f, -0.25f), new Vector3(-0.17f, 0.85f, 0.15f), 0.15f, pants);
@@ -257,17 +366,54 @@ namespace Stunt.EditorTools
             Primitive(PrimitiveType.Sphere, "Helmet", body, new Vector3(0f, 1.78f, -0.02f), Vector3.one * 0.3f, helmet, false);
             Cube("Visor", body, new Vector3(0f, 1.77f, 0.12f), new Vector3(0.22f, 0.09f, 0.04f), bikeDark, false);
 
-            bike.rollPivot = rollPivot;
-            bike.pitchPivot = pitchPivot;
-            bike.rearWheel = rearWheel;
-            bike.frontWheel = frontWheel;
-            bike.rider = rider;
-            bike.riderBody = body;
-            bike.burnoutSmoke = BuildSmoke(model, new Vector3(0f, 0.15f, -half - 0.15f));
+            visual.rearWheel = rearWheel;
+            visual.frontWheel = frontWheel;
+            visual.rider = rider;
+            visual.riderBody = body;
+            visual.burnoutSmoke = BuildSmoke(model, new Vector3(0f, 0.15f, -half - 0.15f));
+            return visual;
+        }
 
-            var scoring = root.AddComponent<WheelieScoring>();
-            scoring.bike = bike;
-            return bike;
+        /// <summary>Електросамокат: дека, кермова стійка, маленькі колеса, вершник стоїть.</summary>
+        static VehicleVisual BuildScooterModel(Transform pitchPivot, VehicleProfile p)
+        {
+            var visual = ModelRoot("ScooterModel", pitchPivot, p);
+            var model = visual.transform;
+            float R = p.wheelRadius, half = p.wheelbase * 0.5f;
+
+            var rearWheel = Wheel("RearWheel", model, new Vector3(0f, R, -half), R);
+            var frontWheel = Wheel("FrontWheel", model, new Vector3(0f, R, half), R);
+
+            Cube("Deck", model, new Vector3(0f, R + 0.05f, -0.02f), new Vector3(0.17f, 0.05f, 0.66f), scooterBody, false);
+            Cube("DeckGrip", model, new Vector3(0f, R + 0.08f, -0.04f), new Vector3(0.15f, 0.01f, 0.52f), bikeDark, false);
+            Cube("RearFender", model, new Vector3(0f, 2f * R + 0.02f, -half), new Vector3(0.1f, 0.03f, 0.26f), scooterBody, false);
+            Bar("Neck", model, new Vector3(0f, R + 0.05f, 0.3f), new Vector3(0f, R, half), 0.06f, metal);
+            Vector3 barTop = new Vector3(0f, 1.05f, half - 0.08f);
+            Bar("Stem", model, new Vector3(0f, R, half), barTop, 0.05f, scooterBody);
+            Cube("Handlebar", model, barTop, new Vector3(0.55f, 0.035f, 0.035f), bikeDark, false);
+            Cube("Display", model, barTop + new Vector3(0f, 0.02f, -0.03f), new Vector3(0.08f, 0.02f, 0.06f), lineWhite, false);
+
+            // Вершник стоїть на деці.
+            var rider = Empty("Rider", model, Vector3.zero);
+            var body = Empty("RiderBody", rider, Vector3.zero);
+            float deck = R + 0.08f;
+            Bar("Leg_L", body, new Vector3(-0.09f, deck, -0.15f), new Vector3(-0.11f, 0.98f, -0.12f), 0.14f, pants);
+            Bar("Leg_R", body, new Vector3(0.09f, deck, 0.05f), new Vector3(0.11f, 0.98f, -0.08f), 0.14f, pants);
+            Cube("Torso", body, new Vector3(0f, 1.27f, -0.06f), new Vector3(0.42f, 0.58f, 0.25f), jacket, false,
+                Quaternion.Euler(12f, 0f, 0f));
+            Vector3 shoulder = new Vector3(0.21f, 1.5f, 0.0f);
+            Vector3 grip = barTop + new Vector3(0.24f, 0f, 0f);
+            Bar("Arm_L", body, Mirror(shoulder), Mirror(grip), 0.1f, jacket);
+            Bar("Arm_R", body, shoulder, grip, 0.1f, jacket);
+            Primitive(PrimitiveType.Sphere, "Helmet", body, new Vector3(0f, 1.75f, 0.04f), Vector3.one * 0.3f, helmet, false);
+            Cube("Visor", body, new Vector3(0f, 1.74f, 0.18f), new Vector3(0.22f, 0.09f, 0.04f), bikeDark, false);
+
+            visual.rearWheel = rearWheel;
+            visual.frontWheel = frontWheel;
+            visual.rider = rider;
+            visual.riderBody = body;
+            visual.burnoutSmoke = BuildSmoke(model, new Vector3(0f, 0.06f, -half - 0.1f));
+            return visual;
         }
 
         /// <summary>Дим з-під заднього колеса. Емісію вмикає WheelieBike під час бернауту.</summary>

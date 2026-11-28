@@ -25,6 +25,10 @@ namespace Stunt
         public float Steer { get; private set; }
         /// <summary>Ривок, щоб вирвати переднє колесо (Ctrl / X на геймпаді).</summary>
         public bool PopPressed { get; private set; }
+        /// <summary>Зчеплення вижате (Shift / RB) — для пітбайка.</summary>
+        public bool Clutch { get; private set; }
+        /// <summary>Вибір транспорту клавішами 1/2/3 (-1 — нічого не натиснуто).</summary>
+        public int VehicleSelectPressed { get; private set; } = -1;
         public bool StandPressed { get; private set; }
         public bool RespawnPressed { get; private set; }
 
@@ -38,7 +42,8 @@ namespace Stunt
             float dt = Time.deltaTime;
 
             float throttle = 0f, rear = 0f, front = 0f, steer = 0f;
-            bool stand = false, respawn = false, pop = false;
+            bool stand = false, respawn = false, pop = false, clutch = false;
+            int select = -1;
 
             if (kb != null)
             {
@@ -55,6 +60,10 @@ namespace Stunt
                 steer += (kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f);
 
                 pop |= kb.leftCtrlKey.wasPressedThisFrame || kb.rightCtrlKey.wasPressedThisFrame;
+                clutch |= kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
+                if (kb.digit1Key.wasPressedThisFrame) select = 0;
+                if (kb.digit2Key.wasPressedThisFrame) select = 1;
+                if (kb.digit3Key.wasPressedThisFrame) select = 2;
                 stand |= kb.eKey.wasPressedThisFrame;
                 respawn |= kb.rKey.wasPressedThisFrame;
             }
@@ -67,6 +76,7 @@ namespace Stunt
                 float sx = pad.leftStick.ReadValue().x;
                 if (Mathf.Abs(sx) > Mathf.Abs(steer)) steer = sx;
                 pop |= pad.buttonWest.wasPressedThisFrame;
+                clutch |= pad.rightShoulder.isPressed;
                 stand |= pad.buttonNorth.wasPressedThisFrame;
                 respawn |= pad.selectButton.wasPressedThisFrame;
             }
@@ -77,8 +87,17 @@ namespace Stunt
             Steer = Mathf.Clamp(steer, -1f, 1f);
             // Кнопки «натиснуто в цьому кадрі» накопичуємо, поки їх не забере FixedUpdate.
             PopPressed |= pop;
+            Clutch = clutch;
+            if (select >= 0) VehicleSelectPressed = select;
             StandPressed |= stand;
             RespawnPressed |= respawn;
+        }
+
+        public int ConsumeVehicleSelect()
+        {
+            int v = VehicleSelectPressed;
+            VehicleSelectPressed = -1;
+            return v;
         }
 
         public bool ConsumePop()

@@ -28,12 +28,16 @@ namespace Stunt
         void OnEnable()
         {
             if (scoring != null) scoring.Message += OnMessage;
+            if (bike != null) bike.VehicleChanged += OnVehicleChanged;
         }
 
         void OnDisable()
         {
             if (scoring != null) scoring.Message -= OnMessage;
+            if (bike != null) bike.VehicleChanged -= OnVehicleChanged;
         }
+
+        void OnVehicleChanged() => OnMessage(bike.profile.displayName, true);
 
         void OnMessage(string text, bool good)
         {
@@ -79,6 +83,7 @@ namespace Stunt
             y += 48 * s;
             GUI.Label(new Rect(x, y, w, 30 * s), $"{bike.profile.displayName} · {bike.SpeedKmh:0} км/год", normal);
             y += 34 * s;
+            if (bike.profile.hasClutch) DrawDrivetrain(new Rect(x, y - 4 * s, w - 30 * s, 22 * s), s);
 
             if (scoring.ComboActive)
             {
@@ -102,7 +107,7 @@ namespace Stunt
             }
             else
             {
-                GUI.Label(new Rect(x, y, w, 30 * s), bike.Standing ? "Стоїш на підножках" : "Сидиш", normal);
+                GUI.Label(new Rect(x, y, w, 30 * s), bike.profile.alwaysStanding ? "Стоїш" : bike.Standing ? "Стоїш на підножках" : "Сидиш", normal);
             }
             y += 68 * s;
 
@@ -114,6 +119,27 @@ namespace Stunt
             GUI.Label(new Rect(x, y, w, 24 * s), $"Найбільше комбо: {scoring.BestCombo}", small);
             y += 22 * s;
             GUI.Label(new Rect(x, y, w, 24 * s), $"Найдовше 12 годин: {scoring.BestTwelveOClock:0.0} с", small);
+        }
+
+        /// <summary>Передача, оберти і зчеплення (пітбайк). Малюється справа від швидкості.</summary>
+        void DrawDrivetrain(Rect r, float s)
+        {
+            // Рядок під швидкістю зайнятий режимом/комбо, тому показуємо праворуч від панелі.
+            var area = new Rect(r.x + r.width + 30 * s, 20 * s, 230 * s, 96 * s);
+            Box(area);
+            GUI.Label(new Rect(area.x + 12 * s, area.y + 6 * s, 200 * s, 30 * s), $"Передача {bike.Gear}", normal);
+            var bar = new Rect(area.x + 12 * s, area.y + 42 * s, area.width - 24 * s, 14 * s);
+            GUI.color = new Color(1f, 1f, 1f, 0.2f);
+            GUI.DrawTexture(bar, Texture2D.whiteTexture);
+            GUI.color = bike.Rpm01 > 0.9f ? Red : bike.Rpm01 > 0.6f ? Yellow : Green;
+            GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * bike.Rpm01, bar.height), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            if (bike.ClutchIn)
+            {
+                GUI.color = Yellow;
+                GUI.Label(new Rect(area.x + 12 * s, area.y + 62 * s, 200 * s, 26 * s), "ЗЧЕПЛЕННЯ", small);
+                GUI.color = Color.white;
+            }
         }
 
         void DrawAngleGauge(float s)
@@ -189,8 +215,9 @@ namespace Stunt
             string text =
                 "Ctrl / X — ривок (вирвати колесо)      W / RT — газ: піднімає      S / LT — заднє гальмо: опускає\n" +
                 "A D / лівий стік — поворот (у стопі — розворот)      Space / A — переднє гальмо: на швидкості робить стопі\n" +
-                "W + Space на місці — бернаут      E / Y — встати на підножки      R / Back — респавн      H — сховати підказку";
-            float w = 1000 * s, h = 76 * s;
+                "W + Space на місці — бернаут      E / Y — встати на підножки      R / Back — респавн      H — сховати підказку\n" +
+                "1 — самокат   2 — пітбайк   3 — електробайк      Shift / RB — зчеплення (пітбайк): вижми, дай газу, кинь — колесо злетить";
+            float w = 1000 * s, h = 98 * s;
             var r = new Rect((Screen.width - w) * 0.5f, Screen.height - h - 16 * s, w, h);
             Box(r);
             var st = new GUIStyle(small) { alignment = TextAnchor.MiddleCenter };

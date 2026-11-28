@@ -12,6 +12,18 @@ namespace Stunt
         [Header("Назва")]
         public string displayName = "Електробайк";
 
+        [Tooltip("Вершник завжди стоїть (самокат).")]
+        public bool alwaysStanding;
+
+        [Header("Трансмісія (пітбайк)")]
+        [Tooltip("Є зчеплення і передачі. Кидок зчеплення на обертах вириває переднє колесо.")]
+        public bool hasClutch;
+        public int gears = 1;
+        [Tooltip("Пауза тяги під час перемикання вгору, с.")]
+        public float shiftCutTime = 0.25f;
+        [Tooltip("Ривок від кидка зчеплення на повних обертах, град/с.")]
+        public float clutchPopImpulse = 110f;
+
         [Header("Рух")]
         public float maxSpeedKmh = 80f;
         [Tooltip("Прискорення на повному газу з місця, м/с².")]
