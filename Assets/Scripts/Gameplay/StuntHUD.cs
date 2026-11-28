@@ -80,28 +80,38 @@ namespace Stunt
             GUI.Label(new Rect(x, y, w, 30 * s), $"{bike.profile.displayName} · {bike.SpeedKmh:0} км/год", normal);
             y += 34 * s;
 
-            if (scoring.Active)
+            if (scoring.ComboActive)
             {
                 GUI.color = Yellow;
+                int shown = Mathf.RoundToInt(scoring.ComboPoints);
                 GUI.Label(new Rect(x, y, w, 30 * s),
-                    $"Вілі: {scoring.CurrentDistance:0.0} м · {scoring.CurrentTime:0.0} с · +{Mathf.RoundToInt(scoring.PendingScore)}",
-                    normal);
+                    scoring.Multiplier > 1 ? $"КОМБО ×{scoring.Multiplier}:  {shown}" : $"Трюк:  +{shown}", normal);
                 GUI.color = Color.white;
                 y += 30 * s;
-                string mode = bike.AtTwelveOClock ? "12 ГОДИН!" : bike.Standing ? "стоячи" : "сидячи";
-                GUI.Label(new Rect(x, y, w, 30 * s), $"Режим: {mode}", normal);
+                var chainStyle = new GUIStyle(small) { wordWrap = true };
+                GUI.Label(new Rect(x, y, w - 20 * s, 40 * s), scoring.ChainText, chainStyle);
+
+                // Смужка часу на наступний трюк.
+                if (scoring.GapProgress > 0f)
+                {
+                    var bar = new Rect(x, y + 34 * s, (w - 30 * s) * (1f - scoring.GapProgress), 4 * s);
+                    GUI.color = Yellow;
+                    GUI.DrawTexture(bar, Texture2D.whiteTexture);
+                    GUI.color = Color.white;
+                }
             }
             else
             {
                 GUI.Label(new Rect(x, y, w, 30 * s), bike.Standing ? "Стоїш на підножках" : "Сидиш", normal);
-                y += 30 * s;
-                GUI.Label(new Rect(x, y, w, 30 * s), " ", normal);
             }
-            y += 38 * s;
+            y += 68 * s;
+
+            if (bike.InWheelie)
+                GUI.Label(new Rect(x, y - 26 * s, w, 24 * s), $"Вілі: {scoring.CurrentWheelieDistance:0.0} м", small);
 
             GUI.Label(new Rect(x, y, w, 24 * s), $"Рекорд вілі: {scoring.BestDistance:0.0} м", small);
             y += 22 * s;
-            GUI.Label(new Rect(x, y, w, 24 * s), $"Найбільше за одне вілі: {scoring.BestWheelieScore}", small);
+            GUI.Label(new Rect(x, y, w, 24 * s), $"Найбільше комбо: {scoring.BestCombo}", small);
             y += 22 * s;
             GUI.Label(new Rect(x, y, w, 24 * s), $"Найдовше 12 годин: {scoring.BestTwelveOClock:0.0} с", small);
         }
@@ -109,43 +119,51 @@ namespace Stunt
         void DrawAngleGauge(float s)
         {
             var p = bike.profile;
-            float maxAngle = p.CrashAngle;
-            float h = 380 * s, w = 34 * s;
+            // Шкала від перекидання вперед (стопі, внизу) до перекидання назад (вілі, вгорі).
+            float lo = -p.StoppieCrashAngle, hi = p.CrashAngle;
+            float h = 460 * s, w = 34 * s;
             float x = Screen.width - 120 * s, y = (Screen.height - h) * 0.5f;
+            float Y(float angle) => y + h - h * ((angle - lo) / (hi - lo));
 
             Box(new Rect(x - 14 * s, y - 40 * s, w + 90 * s, h + 80 * s));
+            var grey = new Color(0.4f, 0.4f, 0.4f);
 
-            // Зони знизу вгору.
-            Band(x, y, w, h, 0f, p.minWheelieAngle, maxAngle, new Color(0.4f, 0.4f, 0.4f));
-            Band(x, y, w, h, p.minWheelieAngle, p.GreenZoneMin, maxAngle, Yellow);
-            Band(x, y, w, h, p.GreenZoneMin, p.GreenZoneMax, maxAngle, Green);
-            Band(x, y, w, h, p.GreenZoneMax, maxAngle, maxAngle, Red);
+            // Вілі (вгору від нуля).
+            Band(x, w, Y(0f), Y(p.minWheelieAngle), grey);
+            Band(x, w, Y(p.minWheelieAngle), Y(p.GreenZoneMin), Yellow);
+            Band(x, w, Y(p.GreenZoneMin), Y(p.GreenZoneMax), Green);
+            Band(x, w, Y(p.GreenZoneMax), Y(hi), Red);
+            // Стопі (вниз від нуля).
+            float sb = p.stoppieBalancePoint;
+            Band(x, w, Y(-p.minStoppieAngle), Y(0f), grey);
+            Band(x, w, Y(-(sb - 12f)), Y(-p.minStoppieAngle), Yellow);
+            Band(x, w, Y(-(sb + 4f)), Y(-(sb - 12f)), Green);
+            Band(x, w, Y(lo), Y(-(sb + 4f)), Red);
 
-            // Точка балансу.
-            float by = y + h - h * (p.balancePoint / maxAngle);
+            // Нуль і точки балансу.
             GUI.color = Color.white;
-            GUI.DrawTexture(new Rect(x - 4 * s, by - 1 * s, w + 8 * s, 2 * s), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(x - 4 * s, Y(0f) - 1.5f * s, w + 8 * s, 3 * s), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(x - 4 * s, Y(p.balancePoint) - 1 * s, w + 8 * s, 2 * s), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(x - 4 * s, Y(-sb) - 1 * s, w + 8 * s, 2 * s), Texture2D.whiteTexture);
 
             // Поточний кут.
-            float a = Mathf.Clamp(bike.Pitch, 0f, maxAngle);
-            float my = y + h - h * (a / maxAngle);
+            float my = Y(Mathf.Clamp(bike.Pitch, lo, hi));
             GUI.color = Color.black;
             GUI.DrawTexture(new Rect(x - 10 * s, my - 4 * s, w + 20 * s, 8 * s), Texture2D.whiteTexture);
             GUI.color = Color.white;
             GUI.DrawTexture(new Rect(x - 8 * s, my - 2 * s, w + 16 * s, 4 * s), Texture2D.whiteTexture);
 
             GUI.Label(new Rect(x - 6 * s, y - 34 * s, 120 * s, 28 * s), "Кут", normal);
-            GUI.Label(new Rect(x + w + 8 * s, my - 14 * s, 80 * s, 28 * s), $"{bike.Pitch:0}°", normal);
-            GUI.Label(new Rect(x + w + 8 * s, by - 34 * s, 80 * s, 22 * s), "баланс", small);
+            GUI.Label(new Rect(x + w + 8 * s, my - 14 * s, 80 * s, 28 * s), $"{Mathf.Abs(bike.Pitch):0}°", normal);
+            GUI.Label(new Rect(x + w + 8 * s, Y(p.balancePoint) - 22 * s, 80 * s, 22 * s), "вілі", small);
+            GUI.Label(new Rect(x + w + 8 * s, Y(-sb) + 2 * s, 80 * s, 22 * s), "стопі", small);
         }
 
-        static void Band(float x, float y, float w, float h, float from, float to, float max, Color c)
+        static void Band(float x, float w, float yBottom, float yTop, Color c)
         {
-            if (to <= from) return;
-            float y0 = y + h - h * (to / max);
-            float y1 = y + h - h * (from / max);
+            if (yBottom <= yTop) return;
             GUI.color = c;
-            GUI.DrawTexture(new Rect(x, y0, w, y1 - y0), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(x, yTop, w, yBottom - yTop), Texture2D.whiteTexture);
             GUI.color = Color.white;
         }
 
@@ -158,7 +176,7 @@ namespace Stunt
             float alpha = sticky ? 1f : Mathf.Clamp01(2.5f - age);
             var c = messageGood ? Green : Red;
             c.a = alpha;
-            var r = new Rect(0, Screen.height * 0.18f, Screen.width, 60 * s);
+            var r = new Rect(0, Screen.height * 0.16f, Screen.width, 100 * s);
             GUI.color = new Color(0, 0, 0, 0.6f * alpha);
             GUI.Label(new Rect(r.x + 2 * s, r.y + 2 * s, r.width, r.height), message, center);
             GUI.color = c;
@@ -170,7 +188,7 @@ namespace Stunt
         {
             string text =
                 "Ctrl / X — ривок (вирвати колесо)      W / RT — газ: піднімає      S / LT — заднє гальмо: опускає\n" +
-                "A D / лівий стік — поворот      Space / A — переднє гальмо\n" +
+                "A D / лівий стік — поворот      Space / A — переднє гальмо: на швидкості робить стопі\n" +
                 "E / Y — встати на підножки      R / Back — респавн      H — сховати підказку";
             float w = 900 * s, h = 76 * s;
             var r = new Rect((Screen.width - w) * 0.5f, Screen.height - h - 16 * s, w, h);

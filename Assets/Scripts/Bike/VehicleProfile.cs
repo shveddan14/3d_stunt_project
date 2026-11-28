@@ -55,12 +55,30 @@ namespace Stunt
         [Tooltip("Ширина зони «12 годин» навколо точки балансу (±).")]
         public float twelveOClockWindow = 6f;
 
+        [Header("Стопі")]
+        [Tooltip("Кут, на якому байк балансує на передньому колесі.")]
+        public float stoppieBalancePoint = 55f;
+        [Tooltip("Наскільки сильно вага повертає заднє колесо на землю.")]
+        public float stoppieGravityTorque = 220f;
+        [Tooltip("Наскільки сильно переднє гальмо задирає зад.")]
+        public float stoppieTorque = 320f;
+        [Tooltip("З якої швидкості (м/с) гальмо дає повну силу стопі.")]
+        public float stoppieFullSpeed = 6f;
+        [Tooltip("Сповільнення переднім гальмом, поки зад у повітрі, м/с².")]
+        public float stoppieBrakeDecel = 6f;
+        public float stoppieSteerFactor = 0.4f;
+        [Tooltip("На скільки градусів за точку балансу стопі можна зайти до перекидання вперед.")]
+        public float stoppieCrashMargin = 20f;
+        [Tooltip("З якого кута рахується стопі.")]
+        public float minStoppieAngle = 5f;
+
         [Header("Геометрія")]
         public float wheelRadius = 0.35f;
         public float wheelbase = 1.25f;
 
         public float MaxSpeed => maxSpeedKmh / 3.6f;
         public float CrashAngle => balancePoint + crashMargin;
+        public float StoppieCrashAngle => stoppieBalancePoint + stoppieCrashMargin;
         /// <summary>Зелена зона на індикаторі.</summary>
         public float GreenZoneMin => balancePoint - 15f;
         public float GreenZoneMax => balancePoint + 4f;
