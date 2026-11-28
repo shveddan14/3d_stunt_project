@@ -26,7 +26,7 @@ namespace Stunt
         [Tooltip("Наскільки поворот слабшає на максимальній швидкості (0..1).")]
         public float steerAtTopSpeed = 0.35f;
         [Tooltip("Множник повороту у вілі.")]
-        public float wheelieSteerFactor = 0.55f;
+        public float wheelieSteerFactor = 0.7f;
 
         [Header("Вілі")]
         [Tooltip("Кут, на якому гравітація не тягне ні вперед, ні назад.")]
@@ -66,7 +66,8 @@ namespace Stunt
         public float stoppieFullSpeed = 6f;
         [Tooltip("Сповільнення переднім гальмом, поки зад у повітрі, м/с².")]
         public float stoppieBrakeDecel = 6f;
-        public float stoppieSteerFactor = 0.4f;
+        [Tooltip("Як швидко кермо розвертає зад навколо переднього колеса в стопі, град/с.")]
+        public float stoppiePivotRate = 180f;
         [Tooltip("На скільки градусів за точку балансу стопі можна зайти до перекидання вперед.")]
         public float stoppieCrashMargin = 20f;
         [Tooltip("З якого кута рахується стопі.")]

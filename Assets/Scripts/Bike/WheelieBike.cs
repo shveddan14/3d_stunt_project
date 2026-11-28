@@ -31,6 +31,8 @@ namespace Stunt
         public Transform rearWheel;
         public Transform frontWheel;
         public Transform rider;
+        [Tooltip("Дим з-під заднього колеса під час бернауту.")]
+        public ParticleSystem burnoutSmoke;
         [Tooltip("Тулуб вершника: зсувається, коли він нахиляється або встає.")]
         public Transform riderBody;
 
@@ -53,6 +55,8 @@ namespace Stunt
             InWheelie && Mathf.Abs(Pitch - profile.balancePoint) <= profile.twelveOClockWindow;
         /// <summary>Стопі: заднє колесо в повітрі (кут від'ємний).</summary>
         public bool InStoppie => State == BikeState.Riding && Pitch <= -profile.minStoppieAngle;
+        /// <summary>Бернаут: газ + переднє гальмо на місці, заднє колесо буксує.</summary>
+        public bool InBurnout { get; private set; }
 
         /// <summary>Колесо повернулось на землю після вілі або стопі. Аргумент — швидкість падіння, град/с.</summary>
         public event Action<TrickSide, float> Landed;
@@ -65,6 +69,7 @@ namespace Stunt
         float rearWheelAngle, frontWheelAngle;
         float popCooldownLeft;
         float popKick;
+        Vector3 pivotVelocity;
         bool crashedForward;
         Vector3 pitchPivotRestPos;
         Vector3 spawnPosition;
@@ -115,7 +120,8 @@ namespace Stunt
             rb.MoveRotation(Quaternion.Euler(0f, yaw, 0f));
             Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             Vector3 v = rb.linearVelocity;
-            rb.linearVelocity = fwd * Speed + Vector3.up * v.y;
+            rb.linearVelocity = fwd * Speed + Vector3.up * v.y + pivotVelocity;
+            pivotVelocity = Vector3.zero;
         }
 
         void SimulateRiding(float dt)
@@ -142,10 +148,24 @@ namespace Stunt
             if (Speed < 0.05f && input.Throttle < 0.01f) Speed = 0f;
 
             // --- Поворот ---
-            float steerScale = Mathf.Lerp(1f, p.steerAtTopSpeed, speed01) * Mathf.Clamp01(Speed / 2f);
-            if (InWheelie) steerScale *= p.wheelieSteerFactor;
-            if (InStoppie) steerScale *= p.stoppieSteerFactor;
-            yaw += input.Steer * p.steerRate * steerScale * dt;
+            if (InStoppie)
+            {
+                // У стопі кермо розвертає зад навколо переднього колеса (для стопі з розворотом).
+                float oldYaw = yaw;
+                yaw += input.Steer * p.stoppiePivotRate * dt;
+                Vector3 oldFwd = Quaternion.Euler(0f, oldYaw, 0f) * Vector3.forward;
+                Vector3 newFwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+                // Корінь байка посередині між колесами: зсуваємо його так, щоб переднє колесо стояло на місці.
+                pivotVelocity = (oldFwd - newFwd) * (p.wheelbase * 0.5f) / dt;
+            }
+            else
+            {
+                float steerScale = Mathf.Lerp(1f, p.steerAtTopSpeed, speed01) * Mathf.Clamp01(Speed / 2f);
+                if (InWheelie) steerScale *= p.wheelieSteerFactor;
+                yaw += input.Steer * p.steerRate * steerScale * dt;
+            }
+
+            InBurnout = Grounded && flat && Speed < 1.5f && input.Throttle > 0.4f && input.FrontBrake > 0.4f;
 
             // --- Ривок (Ctrl): вириває переднє колесо. Сам газ з землі колесо не піднімає. ---
             popCooldownLeft -= dt;
@@ -257,6 +277,7 @@ namespace Stunt
         {
             if (State == BikeState.Crashed) return;
             State = BikeState.Crashed;
+            InBurnout = false;
             Standing = false;
             crashedForward = Pitch < 0f;
             if (crashedForward ? PitchVelocity > 0f : PitchVelocity < 0f) PitchVelocity = 0f;
@@ -342,7 +363,12 @@ namespace Stunt
             if (rollPivot != null) rollPivot.localRotation = Quaternion.Euler(0f, 0f, roll);
 
             float spin = Speed / Mathf.Max(0.05f, profile.wheelRadius) * Mathf.Rad2Deg * dt;
-            rearWheelAngle += spin;
+            rearWheelAngle += InBurnout ? 1800f * dt : spin;
+            if (burnoutSmoke != null)
+            {
+                var emission = burnoutSmoke.emission;
+                emission.rateOverTime = InBurnout ? 70f * input.Throttle : 0f;
+            }
             frontWheelAngle += Pitch > 1f ? spin * 0.97f : spin;
             if (rearWheel != null) rearWheel.localRotation = Quaternion.Euler(rearWheelAngle, 0f, 0f);
             if (frontWheel != null) frontWheel.localRotation = Quaternion.Euler(frontWheelAngle, 0f, 0f);

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Stunt
 {
-    public enum Trick { None, Wheelie, StandingWheelie, TwelveOClock, Stoppie }
+    public enum Trick { None, Wheelie, StandingWheelie, TwelveOClock, Stoppie, Burnout, WheelieCircle, Stoppie180 }
 
     /// <summary>
     /// Очки за трюки і комбо.
@@ -23,6 +23,14 @@ namespace Stunt
         public float standingPerSecond = 80f;
         public float twelveOClockPerSecond = 150f;
         public float stoppiePerSecond = 100f;
+        public float burnoutPerSecond = 30f;
+
+        [Header("Разові бонуси")]
+        [Tooltip("Повне коло (360°) не опускаючи переднє колесо.")]
+        public int wheelieCirclePoints = 500;
+        [Tooltip("Стопі, під час якого байк розвернувся щонайменше на stoppieTurnNeeded градусів.")]
+        public int stoppie180Points = 400;
+        public float stoppieTurnNeeded = 150f;
 
         [Header("Комбо")]
         [Tooltip("Скільки секунд після трюку є, щоб почати наступний.")]
@@ -62,6 +70,10 @@ namespace Stunt
         float heldTime;
         float gap;
         Vector3 lastPos;
+        float lastYaw;
+        float wheelieTurn;   // на скільки градусів повернувся байк у поточному вілі
+        float stoppieTurn;   // те саме для поточного стопі
+        bool wasInStoppie;
 
         public static string TrickName(Trick t) => t switch
         {
@@ -69,6 +81,9 @@ namespace Stunt
             Trick.StandingWheelie => "Вілі стоячи",
             Trick.TwelveOClock => "12 годин",
             Trick.Stoppie => "Стопі",
+            Trick.Burnout => "Бернаут",
+            Trick.WheelieCircle => "Коло у вілі",
+            Trick.Stoppie180 => "Стопі 180°",
             _ => "",
         };
 
@@ -85,6 +100,7 @@ namespace Stunt
             bike.Crashed += OnCrashed;
             bike.Respawned += OnRespawned;
             lastPos = bike.transform.position;
+            lastYaw = bike.transform.eulerAngles.y;
         }
 
         void OnDisable()
@@ -98,6 +114,7 @@ namespace Stunt
         {
             if (bike.State != BikeState.Riding) return Trick.None;
             if (bike.InStoppie) return Trick.Stoppie;
+            if (bike.InBurnout) return Trick.Burnout;
             if (!bike.InWheelie || !bike.Grounded) return Trick.None;
             if (bike.AtTwelveOClock) return Trick.TwelveOClock;
             return bike.Standing ? Trick.StandingWheelie : Trick.Wheelie;
@@ -109,6 +126,7 @@ namespace Stunt
             Trick.StandingWheelie => standingPerSecond,
             Trick.TwelveOClock => twelveOClockPerSecond,
             Trick.Stoppie => stoppiePerSecond,
+            Trick.Burnout => burnoutPerSecond,
             _ => 0f,
         };
 
@@ -119,7 +137,31 @@ namespace Stunt
             float moved = Vector3.ProjectOnPlane(pos - lastPos, Vector3.up).magnitude;
             lastPos = pos;
 
+            float yawNow = bike.transform.eulerAngles.y;
+            float turned = Mathf.DeltaAngle(lastYaw, yawNow);
+            lastYaw = yawNow;
+
             Trick trick = Classify();
+
+            // Коло у вілі: рахуємо поворот, поки переднє колесо в повітрі.
+            if (bike.InWheelie)
+            {
+                wheelieTurn += turned;
+                if (Mathf.Abs(wheelieTurn) >= 360f)
+                {
+                    wheelieTurn -= Mathf.Sign(wheelieTurn) * 360f;
+                    AwardBonus(Trick.WheelieCircle, wheelieCirclePoints);
+                }
+            }
+            else if (bike.Pitch <= 0f) wheelieTurn = 0f;
+
+            // Стопі з розворотом: рахуємо поворот за одне стопі, бонус — після чистого приземлення.
+            if (bike.InStoppie)
+            {
+                if (!wasInStoppie) stoppieTurn = 0f;
+                stoppieTurn += turned;
+            }
+            wasInStoppie = bike.InStoppie;
 
             // Рекорди, які не залежать від комбо.
             if (bike.InWheelie) CurrentWheelieDistance += moved;
@@ -184,6 +226,11 @@ namespace Stunt
 
         void OnLanded(TrickSide side, float impactDegPerSec)
         {
+            bool clean = impactDegPerSec <= bike.profile.hardLandingSpeed;
+            if (side == TrickSide.Stoppie && clean && Mathf.Abs(stoppieTurn) >= stoppieTurnNeeded)
+                AwardBonus(Trick.Stoppie180, stoppie180Points);
+            stoppieTurn = 0f;
+
             usedSinceLanding.Clear();
             lastLinked = Trick.None;
 
@@ -201,6 +248,23 @@ namespace Stunt
 
             if (ComboActive && impactDegPerSec > bike.profile.hardLandingSpeed)
                 LoseCombo("Жорстке приземлення!");
+        }
+
+        /// <summary>Разовий трюк: одразу додає очки в комбо і ланку в ланцюжок.</summary>
+        void AwardBonus(Trick trick, int points)
+        {
+            if (!ComboActive)
+            {
+                ComboActive = true;
+                ComboPoints = 0f;
+                Multiplier = 1;
+                chain.Clear();
+            }
+            else if (Multiplier < maxMultiplier) Multiplier++;
+            chain.Add(TrickName(trick));
+            ComboPoints += points;
+            gap = 0f;
+            Message?.Invoke($"{TrickName(trick)}!  +{points}", true);
         }
 
         void BankCombo()
@@ -253,6 +317,9 @@ namespace Stunt
         void OnRespawned()
         {
             ResetCombo();
+            wheelieTurn = 0f;
+            stoppieTurn = 0f;
+            lastYaw = bike.transform.eulerAngles.y;
             CurrentWheelieDistance = 0f;
             CurrentTwelveOClock = 0f;
             lastPos = bike.transform.position;

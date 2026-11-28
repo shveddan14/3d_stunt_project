@@ -21,7 +21,7 @@ MonoBehaviour:
   airDragK: 0.0025
   steerRate: 95
   steerAtTopSpeed: 0.35
-  wheelieSteerFactor: 0.55
+  wheelieSteerFactor: 0.7
   balancePoint: 78
   gravityTorque: 260
   wheelieTorque: 270
@@ -35,5 +35,13 @@ MonoBehaviour:
   hardLandingSpeed: 140
   minWheelieAngle: 6
   twelveOClockWindow: 6
+  stoppieBalancePoint: 55
+  stoppieGravityTorque: 220
+  stoppieTorque: 320
+  stoppieFullSpeed: 6
+  stoppieBrakeDecel: 6
+  stoppiePivotRate: 180
+  stoppieCrashMargin: 20
+  minStoppieAngle: 5
   wheelRadius: 0.35
   wheelbase: 1.25
