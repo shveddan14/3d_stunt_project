@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Stunt
 {
-    public enum Trick { None, Wheelie, StandingWheelie, TwelveOClock, Stoppie, Burnout, WheelieCircle, Stoppie180 }
+    public enum Trick { None, Wheelie, StandingWheelie, TwelveOClock, Stoppie, Burnout, WheelieCircle, Stoppie180, TrafficWeave }
 
     /// <summary>
     /// Очки за трюки і комбо.
@@ -31,6 +31,9 @@ namespace Stunt
         [Tooltip("Стопі, під час якого байк розвернувся щонайменше на stoppieTurnNeeded градусів.")]
         public int stoppie180Points = 400;
         public float stoppieTurnNeeded = 150f;
+        [Tooltip("Вілі повз машину ближче ніж nearMissDistance метрів — бонус за кожну машину.")]
+        public int trafficWeavePoints = 200;
+        public float nearMissDistance = 1f;
 
         [Header("Комбо")]
         [Tooltip("Скільки секунд після трюку є, щоб почати наступний.")]
@@ -74,6 +77,9 @@ namespace Stunt
         float wheelieTurn;   // на скільки градусів повернувся байк у поточному вілі
         float stoppieTurn;   // те саме для поточного стопі
         bool wasInStoppie;
+        // Машини, повз які вже проїхав у цьому вілі (кожна дає бонус один раз).
+        readonly HashSet<TrafficCar> passedCars = new HashSet<TrafficCar>();
+        int weaveCount;
 
         public static string TrickName(Trick t) => t switch
         {
@@ -84,6 +90,7 @@ namespace Stunt
             Trick.Burnout => "Бернаут",
             Trick.WheelieCircle => "Коло у вілі",
             Trick.Stoppie180 => "Стопі 180°",
+            Trick.TrafficWeave => "Вілі між машинами",
             _ => "",
         };
 
@@ -154,6 +161,14 @@ namespace Stunt
                 }
             }
             else if (bike.Pitch <= 0f) wheelieTurn = 0f;
+
+            // Вілі між машинами: проїхав у вілі впритул (ближче ніж 1 м) повз машину.
+            if (bike.InWheelie && bike.SpeedKmh > 8f && TrafficSystem.Instance != null) CheckNearMisses();
+            else if (!bike.InWheelie)
+            {
+                passedCars.Clear();
+                weaveCount = 0;
+            }
 
             // Стопі з розворотом: рахуємо поворот за одне стопі, бонус — після чистого приземлення.
             if (bike.InStoppie)
@@ -250,8 +265,29 @@ namespace Stunt
                 LoseCombo("Жорстке приземлення!");
         }
 
+        void CheckNearMisses()
+        {
+            Vector3 p = bike.transform.position + Vector3.up * 0.7f;
+            foreach (var car in TrafficSystem.Instance.cars)
+            {
+                if (car == null || passedCars.Contains(car)) continue;
+                Vector3 rel = car.transform.position - p;
+                if (rel.sqrMagnitude > 64f) continue;
+                var col = car.GetComponent<Collider>();
+                if (col == null) continue;
+                // Відстань від байка (півширини 0.25 м) до кузова.
+                float gap = Vector3.Distance(col.ClosestPoint(p), p) - 0.25f;
+                if (gap > nearMissDistance) continue;
+                passedCars.Add(car);
+                weaveCount++;
+                // Перша машина — нова ланка комбо, наступні в тому ж вілі — лише очки.
+                AwardBonus(Trick.TrafficWeave, trafficWeavePoints, weaveCount == 1,
+                    weaveCount > 1 ? $"Вілі між машинами ×{weaveCount}!  +{trafficWeavePoints}" : null);
+            }
+        }
+
         /// <summary>Разовий трюк: одразу додає очки в комбо і ланку в ланцюжок.</summary>
-        void AwardBonus(Trick trick, int points)
+        void AwardBonus(Trick trick, int points, bool link = true, string message = null)
         {
             if (!ComboActive)
             {
@@ -260,11 +296,11 @@ namespace Stunt
                 Multiplier = 1;
                 chain.Clear();
             }
-            else if (Multiplier < maxMultiplier) Multiplier++;
-            chain.Add(TrickName(trick));
+            else if (link && Multiplier < maxMultiplier) Multiplier++;
+            if (link || chain.Count == 0) chain.Add(TrickName(trick));
             ComboPoints += points;
             gap = 0f;
-            Message?.Invoke($"{TrickName(trick)}!  +{points}", true);
+            Message?.Invoke(message ?? $"{TrickName(trick)}!  +{points}", true);
         }
 
         void BankCombo()

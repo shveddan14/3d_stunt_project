@@ -395,7 +395,7 @@ namespace Stunt
             for (int i = 0; i < n; i++)
             {
                 var h = hits[i];
-                if (h.rigidbody == rb || (h.rigidbody != null && !h.rigidbody.isKinematic)) continue; // себе й регдол не рахуємо
+                if (h.rigidbody != null) continue; // земля — лише нерухоме: не себе, не регдол, не машини й конуси
                 if (h.distance < best)
                 {
                     best = h.distance;

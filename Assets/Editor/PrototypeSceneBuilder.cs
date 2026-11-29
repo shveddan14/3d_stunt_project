@@ -11,7 +11,7 @@ namespace Stunt.EditorTools
     /// Збирає сцену першого прототипу: порожня парковка, байк із простих форм, камера і HUD.
     /// Меню: Stunt → Build Parking Prototype. Можна запускати повторно — сцена перезбирається.
     /// </summary>
-    public static class PrototypeSceneBuilder
+    public static partial class PrototypeSceneBuilder
     {
         const string ScenePath = "Assets/Scenes/Parking.unity";
         const string MaterialsDir = "Assets/Materials";
@@ -34,9 +34,30 @@ namespace Stunt.EditorTools
 
             SetupLight();
             BuildParkingLot();
+            var traffic = BuildCity();
             var bike = BuildBike(scooter, pitBike, electro, new Vector3(-50f, 0f, 0f), 90f);
+            traffic.bike = bike;
+            var spawns = bike.gameObject.AddComponent<SpawnSelector>();
+            spawns.bike = bike;
+            spawns.points = new[]
+            {
+                new SpawnSelector.SpawnPoint { name = "Парковка", position = new Vector3(-50f, 0f, 0f), yaw = 90f },
+                // Права смуга вулиці, що веде на північ між перехрестями (1,0) і (1,1).
+                new SpawnSelector.SpawnPoint
+                {
+                    name = "Місто",
+                    position = traffic.Node(1, 0) + new Vector3(traffic.laneOffset, 0f, traffic.roadWidth * 0.5f + 12f),
+                    yaw = 0f,
+                },
+            };
             var cam = SetupCamera(bike);
             BuildHud(bike);
+
+            // Легкий серпанок: місто вдалині не обрізається різко.
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogDensity = 0.0025f;
+            RenderSettings.fogColor = new Color(0.7f, 0.76f, 0.84f);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
@@ -185,7 +206,7 @@ namespace Stunt.EditorTools
 
             var ground = Cube("Asphalt", root, new Vector3(0f, -0.5f, 0f), new Vector3(sizeX, 1f, sizeZ), asphalt, true);
             ground.isStatic = true;
-            var lawn = Cube("Grass", root, new Vector3(0f, -0.52f, 0f), new Vector3(500f, 1f, 500f), grass, true);
+            var lawn = Cube("Grass", root, new Vector3(0f, -0.52f, 150f), new Vector3(1000f, 1f, 1000f), grass, true);
             lawn.isStatic = true;
 
             // Бордюри по периметру.
@@ -570,7 +591,7 @@ namespace Stunt.EditorTools
             }
             var cam = camGo.GetComponent<Camera>();
             cam.fieldOfView = 62f;
-            cam.farClipPlane = 1000f;
+            cam.farClipPlane = 1200f;
             var follow = camGo.GetComponent<FollowCamera>();
             if (follow == null) follow = camGo.AddComponent<FollowCamera>();
             follow.bike = bike;

@@ -1,0 +1,397 @@
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace Stunt.EditorTools
+{
+    /// <summary>
+    /// Місто для PrototypeSceneBuilder: сітка доріг з розміткою і зебрами, тротуари, квартали з будинками
+    /// і сквериками, світлофори, ліхтарі і машини трафіку. Все з простих форм — потім можна замінити
+    /// будинки й машини на готові моделі, логіка трафіку від цього не зміниться.
+    /// </summary>
+    public static partial class PrototypeSceneBuilder
+    {
+        const string TexturesDir = "Assets/Textures";
+
+        static Material sidewalk, roadMark, glass, roofMat, trunk, leaves, carDark, headlight, taillight;
+        static Material[] facades, carPaints;
+
+        /// <summary>Будує місто на північ від парковки і повертає систему трафіку.</summary>
+        static TrafficSystem BuildCity()
+        {
+            CreateCityMaterials();
+            var root = new GameObject("City").transform;
+
+            var sysGo = new GameObject("TrafficSystem");
+            sysGo.transform.SetParent(root, false);
+            var sys = sysGo.AddComponent<TrafficSystem>();
+            sys.redOn = Lamp("LightRedOn", new Color(1f, 0.1f, 0.05f), true);
+            sys.redOff = Lamp("LightRedOff", new Color(0.25f, 0.04f, 0.03f), false);
+            sys.yellowOn = Lamp("LightYellowOn", new Color(1f, 0.75f, 0.05f), true);
+            sys.yellowOff = Lamp("LightYellowOff", new Color(0.25f, 0.2f, 0.03f), false);
+            sys.greenOn = Lamp("LightGreenOn", new Color(0.1f, 1f, 0.3f), true);
+            sys.greenOff = Lamp("LightGreenOff", new Color(0.03f, 0.22f, 0.08f), false);
+
+            float W = sys.roadWidth, S = sys.spacing;
+            Vector3 min = sys.Node(0, 0), max = sys.Node(sys.nx - 1, sys.nz - 1);
+            Vector3 center = (min + max) * 0.5f;
+            float extent = Mathf.Max(max.x - min.x, max.z - min.z) + W + 40f;
+
+            // Асфальт під усім містом; квартали — підняті тротуарні плити.
+            var ground = Cube("CityAsphalt", root, new Vector3(center.x, -0.5f, center.z),
+                new Vector3(extent, 1f, extent), asphalt, true);
+            ground.isStatic = true;
+
+            // Дорога від парковки (північний край z = 50) до південної вулиці міста.
+            float connLen = min.z - W * 0.5f - 50f;
+            var conn = Cube("ConnectorRoad", root, new Vector3(0f, -0.5f, 50f + connLen * 0.5f),
+                new Vector3(W, 1f, connLen + 1f), asphalt, true);
+            conn.isStatic = true;
+            for (float z = 53f; z < 50f + connLen - 2f; z += 6f)
+                StaticCube("Dash", root, new Vector3(0f, 0.006f, z + 1.5f), new Vector3(0.15f, 0.01f, 3f), roadMark);
+
+            var blocks = new GameObject("Blocks").transform;
+            blocks.SetParent(root, false);
+            var marks = new GameObject("RoadMarkings").transform;
+            marks.SetParent(root, false);
+            var lightsRoot = new GameObject("TrafficLights").transform;
+            lightsRoot.SetParent(root, false);
+            var lamps = new GameObject("StreetLamps").transform;
+            lamps.SetParent(root, false);
+
+            var rng = new System.Random(20261129);
+
+            // --- Квартали ---
+            for (int i = 0; i < sys.nx - 1; i++)
+            for (int j = 0; j < sys.nz - 1; j++)
+            {
+                Vector3 c = (sys.Node(i, j) + sys.Node(i + 1, j + 1)) * 0.5f;
+                float size = S - W;
+                BuildBlock(blocks, c, size, rng, Vector3.Distance(c, center) / (extent * 0.5f));
+            }
+
+            // --- Розмітка: пунктир по осі і зебри перед перехрестями ---
+            for (int i = 0; i < sys.nx; i++)
+            for (int j = 0; j < sys.nz; j++)
+            for (int d = 0; d < 2; d++) // лише північ і схід, щоб кожна дорога рахувалась раз
+            {
+                if (!sys.HasRoad(i, j, d)) continue;
+                Vector3 a = sys.Node(i, j), dir = TrafficSystem.Dir(d);
+                Vector3 right = TrafficSystem.Right(d);
+                float len = S - W;
+                for (float t = 6f; t < len - 6f; t += 6f)
+                {
+                    Vector3 p = a + dir * (W * 0.5f + t + 1.5f);
+                    var dash = StaticCube("Dash", marks, new Vector3(p.x, 0.006f, p.z), new Vector3(0.15f, 0.01f, 3f), roadMark);
+                    dash.transform.rotation = Quaternion.LookRotation(dir);
+                }
+            }
+            for (int i = 0; i < sys.nx; i++)
+            for (int j = 0; j < sys.nz; j++)
+            for (int d = 0; d < 4; d++)
+            {
+                if (!sys.HasRoad(i, j, d)) continue;
+                Vector3 dir = TrafficSystem.Dir(d), right = TrafficSystem.Right(d);
+                Vector3 mid = sys.Node(i, j) + dir * (W * 0.5f + 1.6f);
+                for (int k = 0; k < 6; k++)
+                {
+                    Vector3 p = mid + right * (-W * 0.5f + 1f + k * (W - 2f) / 5f);
+                    var stripe = StaticCube("Zebra", marks, new Vector3(p.x, 0.006f, p.z), new Vector3(0.55f, 0.01f, 2.6f), roadMark);
+                    stripe.transform.rotation = Quaternion.LookRotation(dir);
+                }
+            }
+
+            // --- Світлофори: для кожного під'їзду до перехрестя, на правому розі ---
+            var lightList = new System.Collections.Generic.List<TrafficLightVisual>();
+            for (int i = 0; i < sys.nx; i++)
+            for (int j = 0; j < sys.nz; j++)
+            for (int d = 0; d < 4; d++)
+            {
+                // Машина під'їжджає з напрямком d, якщо є дорога з протилежного боку.
+                if (!sys.HasRoad(i, j, (d + 2) & 3)) continue;
+                lightList.Add(BuildTrafficLight(lightsRoot, sys, i, j, d));
+            }
+            sys.lights = lightList.ToArray();
+
+            // --- Ліхтарі вздовж тротуарів ---
+            for (int i = 0; i < sys.nx - 1; i++)
+            for (int j = 0; j < sys.nz - 1; j++)
+            {
+                Vector3 c = (sys.Node(i, j) + sys.Node(i + 1, j + 1)) * 0.5f;
+                float h = (S - W) * 0.5f - 0.8f;
+                foreach (var off in new[] { new Vector3(h, 0, 0), new Vector3(-h, 0, 0), new Vector3(0, 0, h), new Vector3(0, 0, -h) })
+                    BuildStreetLamp(lamps, c + off, -off.normalized);
+            }
+
+            // --- Машини ---
+            var carsRoot = new GameObject("Traffic").transform;
+            carsRoot.SetParent(root, false);
+            int placed = 0;
+            for (int i = 0; i < sys.nx && placed < 36; i++)
+            for (int j = 0; j < sys.nz && placed < 36; j++)
+            for (int d = 0; d < 4 && placed < 36; d++)
+            {
+                if (!sys.HasRoad(i, j, d) || rng.NextDouble() < 0.55) continue;
+                BuildCar(carsRoot, sys, i, j, d, 0.15f + (float)rng.NextDouble() * 0.6f, rng);
+                placed++;
+            }
+
+            return sys;
+        }
+
+        // ------------------------------------------------------------ Квартал
+
+        static void BuildBlock(Transform parent, Vector3 c, float size, System.Random rng, float edge01)
+        {
+            var block = new GameObject("Block").transform;
+            block.SetParent(parent, false);
+            block.localPosition = c;
+
+            // Тротуарна плита з бордюром 15 см.
+            StaticCube("Sidewalk", block, new Vector3(0f, 0.075f, 0f), new Vector3(size, 0.15f, size), sidewalk, true);
+
+            // 2 × 2 ділянки; одна з кількох — сквер.
+            float inner = size - 8f;
+            float lot = inner * 0.5f - 1f;
+            for (int a = 0; a < 2; a++)
+            for (int b = 0; b < 2; b++)
+            {
+                Vector3 lc = new Vector3((a - 0.5f) * (lot + 2f), 0f, (b - 0.5f) * (lot + 2f));
+                if (rng.NextDouble() < 0.15)
+                {
+                    BuildPark(block, lc, lot, rng);
+                    continue;
+                }
+                float fx = lot * (0.75f + 0.25f * (float)rng.NextDouble());
+                float fz = lot * (0.75f + 0.25f * (float)rng.NextDouble());
+                // У центрі вищі будинки, на околиці — нижчі.
+                float tall = Mathf.Lerp(55f, 14f, Mathf.Clamp01(edge01));
+                float h = Mathf.Max(7f, tall * (0.45f + 0.75f * (float)rng.NextDouble()));
+                var mat = facades[rng.Next(facades.Length)];
+                var bld = StaticCube("Building", block, lc + new Vector3(0f, 0.15f + h * 0.5f, 0f), new Vector3(fx, h, fz), mat, true);
+                bld.AddComponent<BuildingFacade>();
+                StaticCube("Roof", block, lc + new Vector3(0f, 0.15f + h + 0.2f, 0f), new Vector3(fx + 0.6f, 0.4f, fz + 0.6f), roofMat);
+                if (rng.NextDouble() < 0.5)
+                    StaticCube("RoofBox", block, lc + new Vector3(fx * 0.2f, 0.15f + h + 1.2f, -fz * 0.15f),
+                        new Vector3(fx * 0.3f, 1.6f, fz * 0.25f), roofMat);
+            }
+        }
+
+        static void BuildPark(Transform block, Vector3 lc, float lot, System.Random rng)
+        {
+            StaticCube("Lawn", block, lc + new Vector3(0f, 0.16f, 0f), new Vector3(lot, 0.03f, lot), grass);
+            for (int k = 0; k < 5; k++)
+            {
+                Vector3 p = lc + new Vector3(((float)rng.NextDouble() - 0.5f) * lot * 0.8f, 0f, ((float)rng.NextDouble() - 0.5f) * lot * 0.8f);
+                float s = 0.8f + (float)rng.NextDouble() * 0.6f;
+                var t = Primitive(PrimitiveType.Cylinder, "Trunk", block, p + new Vector3(0f, 0.15f + 1.5f * s, 0f),
+                    new Vector3(0.3f * s, 1.5f * s, 0.3f * s), trunk, true);
+                t.isStatic = true;
+                var crown = Primitive(PrimitiveType.Sphere, "Crown", block, p + new Vector3(0f, 0.15f + 3.8f * s, 0f),
+                    Vector3.one * 3.2f * s, leaves, false);
+                crown.isStatic = true;
+            }
+        }
+
+        // ------------------------------------------------------------ Вулиця
+
+        static TrafficLightVisual BuildTrafficLight(Transform parent, TrafficSystem sys, int i, int j, int d)
+        {
+            float W = sys.roadWidth;
+            Vector3 dir = TrafficSystem.Dir(d), right = TrafficSystem.Right(d);
+            // Правий кут перед перехрестям, на тротуарі.
+            Vector3 basePos = sys.Node(i, j) - dir * (W * 0.5f + 3.6f) + right * (W * 0.5f + 1.2f);
+            var go = new GameObject($"TrafficLight_{i}_{j}_{d}");
+            go.transform.SetParent(parent, false);
+            go.transform.position = basePos;
+            go.transform.rotation = Quaternion.LookRotation(-dir); // обличчям до машин
+            var pole = Primitive(PrimitiveType.Cylinder, "Pole", go.transform, new Vector3(0f, 2.15f, 0f),
+                new Vector3(0.14f, 2.0f, 0.14f), carDark, true);
+            pole.isStatic = true;
+            Cube("Head", go.transform, new Vector3(0f, 4.6f, 0f), new Vector3(0.38f, 1.1f, 0.3f), carDark, false);
+            var vis = go.AddComponent<TrafficLightVisual>();
+            vis.i = i;
+            vis.j = j;
+            vis.dir = d;
+            vis.red = Lens(go.transform, 4.95f, sys.redOff);
+            vis.yellow = Lens(go.transform, 4.6f, sys.yellowOff);
+            vis.green = Lens(go.transform, 4.25f, sys.greenOff);
+            return vis;
+        }
+
+        static Renderer Lens(Transform light, float y, Material m)
+        {
+            var lens = Primitive(PrimitiveType.Sphere, "Lens", light, new Vector3(0f, y, 0.16f), new Vector3(0.24f, 0.24f, 0.08f), m, false);
+            return lens.GetComponent<Renderer>();
+        }
+
+        static void BuildStreetLamp(Transform parent, Vector3 pos, Vector3 towardRoad)
+        {
+            var go = new GameObject("StreetLamp");
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.LookRotation(-towardRoad);
+            var pole = Primitive(PrimitiveType.Cylinder, "Pole", go.transform, new Vector3(0f, 3.15f, 0f),
+                new Vector3(0.15f, 3f, 0.15f), metal, true);
+            pole.isStatic = true;
+            Cube("Arm", go.transform, new Vector3(0f, 6.1f, 0.6f), new Vector3(0.12f, 0.12f, 1.3f), metal, false);
+            Cube("Lamp", go.transform, new Vector3(0f, 6.0f, 1.2f), new Vector3(0.35f, 0.15f, 0.6f), lineWhite, false);
+        }
+
+        // ------------------------------------------------------------ Машина
+
+        static void BuildCar(Transform parent, TrafficSystem sys, int i, int j, int d, float progress, System.Random rng)
+        {
+            var go = new GameObject("Car");
+            go.transform.SetParent(parent, false);
+            go.transform.position = sys.LaneStart(i, j, d);
+            go.transform.rotation = Quaternion.LookRotation(TrafficSystem.Dir(d));
+
+            var paint = carPaints[rng.Next(carPaints.Length)];
+            Cube("Body", go.transform, new Vector3(0f, 0.72f, 0f), new Vector3(1.8f, 0.7f, 4.4f), paint, false);
+            Cube("Cabin", go.transform, new Vector3(0f, 1.32f, -0.25f), new Vector3(1.6f, 0.55f, 2.3f), glass, false);
+            Cube("Roof", go.transform, new Vector3(0f, 1.62f, -0.3f), new Vector3(1.55f, 0.06f, 2.0f), paint, false);
+            Cube("Bumper_F", go.transform, new Vector3(0f, 0.45f, 2.22f), new Vector3(1.75f, 0.25f, 0.12f), carDark, false);
+            Cube("Bumper_R", go.transform, new Vector3(0f, 0.45f, -2.22f), new Vector3(1.75f, 0.25f, 0.12f), carDark, false);
+            Cube("Headlight_L", go.transform, new Vector3(-0.62f, 0.8f, 2.21f), new Vector3(0.36f, 0.14f, 0.05f), headlight, false);
+            Cube("Headlight_R", go.transform, new Vector3(0.62f, 0.8f, 2.21f), new Vector3(0.36f, 0.14f, 0.05f), headlight, false);
+            Cube("Taillight_L", go.transform, new Vector3(-0.66f, 0.82f, -2.21f), new Vector3(0.3f, 0.14f, 0.05f), taillight, false);
+            Cube("Taillight_R", go.transform, new Vector3(0.66f, 0.82f, -2.21f), new Vector3(0.3f, 0.14f, 0.05f), taillight, false);
+
+            const float r = 0.33f;
+            var wheels = new Transform[4];
+            int n = 0;
+            foreach (var wp in new[] { new Vector3(-0.85f, r, 1.4f), new Vector3(0.85f, r, 1.4f), new Vector3(-0.85f, r, -1.35f), new Vector3(0.85f, r, -1.35f) })
+            {
+                var w = Empty("Wheel", go.transform, wp);
+                Primitive(PrimitiveType.Cylinder, "Tire", w, Vector3.zero, new Vector3(r * 2f, 0.11f, r * 2f), tire, false,
+                    Quaternion.Euler(0f, 0f, 90f));
+                Cube("Hub", w, Vector3.zero, new Vector3(0.24f, r * 1.1f, 0.08f), metal, false);
+                wheels[n++] = w;
+            }
+
+            var box = go.AddComponent<BoxCollider>();
+            box.size = new Vector3(1.8f, 1.45f, 4.4f);
+            box.center = new Vector3(0f, 0.92f, 0f);
+            var rb = go.AddComponent<Rigidbody>();
+            rb.isKinematic = true;
+            rb.mass = 1300f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+
+            var car = go.AddComponent<TrafficCar>();
+            car.startI = i;
+            car.startJ = j;
+            car.startDir = d;
+            car.startProgress = progress;
+            car.maxSpeed = 9f + (float)rng.NextDouble() * 4f; // 32–47 км/год
+            car.wheels = wheels;
+            car.wheelRadius = r;
+        }
+
+        // ------------------------------------------------------------ Матеріали
+
+        static void CreateCityMaterials()
+        {
+            EnsureFolder(TexturesDir);
+            var windowTex = WindowTexture();
+            sidewalk = Mat("Sidewalk", new Color(0.6f, 0.6f, 0.58f), 0.15f);
+            roadMark = Mat("RoadMark", new Color(0.92f, 0.92f, 0.9f), 0.3f);
+            glass = Mat("CarGlass", new Color(0.12f, 0.15f, 0.2f), 0.9f, 0.2f);
+            roofMat = Mat("Roof", new Color(0.3f, 0.3f, 0.32f), 0.1f);
+            trunk = Mat("Trunk", new Color(0.32f, 0.22f, 0.14f), 0.1f);
+            leaves = Mat("Leaves", new Color(0.2f, 0.42f, 0.16f), 0.1f);
+            carDark = Mat("CarDark", new Color(0.06f, 0.06f, 0.07f), 0.4f);
+            headlight = Mat("CarHeadlight", new Color(1f, 0.97f, 0.85f), 0.9f);
+            taillight = Mat("CarTaillight", new Color(0.8f, 0.05f, 0.05f), 0.8f);
+
+            var tints = new[]
+            {
+                new Color(0.82f, 0.78f, 0.7f), new Color(0.7f, 0.72f, 0.75f), new Color(0.62f, 0.5f, 0.42f),
+                new Color(0.88f, 0.86f, 0.82f), new Color(0.55f, 0.6f, 0.66f), new Color(0.75f, 0.62f, 0.52f),
+            };
+            facades = new Material[tints.Length];
+            for (int k = 0; k < tints.Length; k++)
+            {
+                facades[k] = Mat($"Facade{k}", tints[k], 0.35f);
+                facades[k].SetTexture("_BaseMap", windowTex);
+                facades[k].mainTexture = windowTex;
+                EditorUtility.SetDirty(facades[k]);
+            }
+
+            var paints = new[]
+            {
+                new Color(0.85f, 0.85f, 0.87f), new Color(0.08f, 0.08f, 0.09f), new Color(0.6f, 0.08f, 0.08f),
+                new Color(0.1f, 0.25f, 0.55f), new Color(0.45f, 0.47f, 0.5f), new Color(0.9f, 0.75f, 0.2f),
+                new Color(0.15f, 0.4f, 0.25f),
+            };
+            carPaints = new Material[paints.Length];
+            for (int k = 0; k < paints.Length; k++)
+                carPaints[k] = Mat($"CarPaint{k}", paints[k], 0.75f, 0.4f);
+        }
+
+        /// <summary>Матеріал лінзи світлофора: увімкнена — світиться.</summary>
+        static Material Lamp(string name, Color c, bool on)
+        {
+            var m = Mat(name, c, 0.8f);
+            if (on)
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", c * 2.5f);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            }
+            else
+            {
+                m.DisableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", Color.black);
+            }
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>Текстура одного «вікна» фасаду (стіна навколо, скло всередині), генерується кодом.</summary>
+        static Texture2D WindowTexture()
+        {
+            string path = TexturesDir + "/FacadeWindow.png";
+            if (!File.Exists(path))
+            {
+                const int n = 64;
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    bool window = x >= 12 && x < 52 && y >= 14 && y < 54;
+                    Color c;
+                    if (window)
+                    {
+                        float g = 0.22f + 0.18f * (y - 14) / 40f; // відблиск неба вгорі
+                        bool frame = x == 31 || x == 32 || y == 33;
+                        c = frame ? new Color(0.35f, 0.35f, 0.36f) : new Color(g * 0.8f, g * 0.95f, g * 1.25f);
+                    }
+                    else
+                    {
+                        float noise = 0.94f + 0.06f * Mathf.PerlinNoise(x * 0.3f, y * 0.3f);
+                        c = new Color(noise, noise, noise);
+                        if (y < 6) c *= 0.85f; // карниз між поверхами
+                    }
+                    tex.SetPixel(x, y, c);
+                }
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path);
+                var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.mipmapEnabled = true;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static GameObject StaticCube(string name, Transform parent, Vector3 localPos, Vector3 scale, Material m, bool collider = false)
+        {
+            var go = Cube(name, parent, localPos, scale, m, collider);
+            go.isStatic = true;
+            return go;
+        }
+    }
+}

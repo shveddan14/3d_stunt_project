@@ -39,6 +39,8 @@ namespace Stunt
 
         void OnVehicleChanged() => OnMessage(bike.profile.displayName, true);
 
+        public void ShowMessage(string text, bool good) => OnMessage(text, good);
+
         void OnMessage(string text, bool good)
         {
             message = text;
@@ -217,7 +219,7 @@ namespace Stunt
                 "Ctrl / X — ривок (вирвати колесо)      W / RT — газ: піднімає      S / LT — заднє гальмо: опускає\n" +
                 "A D / лівий стік — поворот (у стопі — розворот)      Space / A — переднє гальмо: на швидкості робить стопі\n" +
                 "W + Space на місці — бернаут      E / Y — встати на підножки      R / Back — респавн      H — сховати підказку\n" +
-                "1 — самокат   2 — пітбайк (автомат, 4 передачі)   3 — електробайк";
+                "1 — самокат   2 — пітбайк (автомат, 4 передачі)   3 — електробайк      T — парковка / місто";
             float w = 1000 * s, h = 98 * s;
             var r = new Rect((Screen.width - w) * 0.5f, Screen.height - h - 16 * s, w, h);
             Box(r);

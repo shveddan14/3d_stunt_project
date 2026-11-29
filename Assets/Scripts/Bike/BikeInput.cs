@@ -34,6 +34,8 @@ namespace Stunt
         public int VehicleSelectPressed { get; private set; } = -1;
         public bool StandPressed { get; private set; }
         public bool RespawnPressed { get; private set; }
+        /// <summary>T — перейти до наступної точки старту (парковка / місто).</summary>
+        public bool TeleportPressed { get; private set; }
 
         float kbThrottle;
         float kbFrontBrake;
@@ -73,6 +75,7 @@ namespace Stunt
                 if (kb.digit3Key.wasPressedThisFrame) select = 2;
                 stand |= kb.eKey.wasPressedThisFrame;
                 respawn |= kb.rKey.wasPressedThisFrame;
+                if (kb.tKey.wasPressedThisFrame) TeleportPressed = true;
             }
 
             if (pad != null)
@@ -98,6 +101,13 @@ namespace Stunt
             if (select >= 0) VehicleSelectPressed = select;
             StandPressed |= stand;
             RespawnPressed |= respawn;
+        }
+
+        public bool ConsumeTeleport()
+        {
+            bool v = TeleportPressed;
+            TeleportPressed = false;
+            return v;
         }
 
         public int ConsumeVehicleSelect()
