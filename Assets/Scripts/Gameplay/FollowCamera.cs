@@ -11,13 +11,28 @@ namespace Stunt
         public float lookHeight = 1.0f;
         public float positionSharpness = 5f;
         public float yawSharpness = 3.5f;
+        [Tooltip("Сила трусу камери від ударів підвіски і приземлень.")]
+        public float shakeStrength = 0.12f;
 
         float yaw;
         float wheelieBlend;
+        float shake;
+
+        void OnEnable()
+        {
+            if (bike != null) bike.Bumped += OnBumped;
+        }
+
+        void OnDisable()
+        {
+            if (bike != null) bike.Bumped -= OnBumped;
+        }
+
+        void OnBumped(float strength) => shake = Mathf.Max(shake, strength);
 
         void Start()
         {
-            if (bike != null) yaw = bike.transform.eulerAngles.y;
+            if (bike != null) yaw = bike.Heading;
             Snap();
         }
 
@@ -26,7 +41,8 @@ namespace Stunt
             if (bike == null) return;
             float dt = Time.deltaTime;
 
-            float targetYaw = bike.transform.eulerAngles.y;
+            // Курс, а не поворот тіла: під час падіння байк кувиркається, а камера — ні.
+            float targetYaw = bike.Heading;
             yaw = Mathf.LerpAngle(yaw, targetYaw, 1f - Mathf.Exp(-yawSharpness * dt));
 
             float target = bike.InWheelie ? Mathf.Clamp01(bike.Pitch / bike.profile.balancePoint) : 0f;
@@ -35,6 +51,15 @@ namespace Stunt
             Vector3 desired = DesiredPosition();
             transform.position = Vector3.Lerp(transform.position, desired, 1f - Mathf.Exp(-positionSharpness * dt));
             transform.rotation = Quaternion.LookRotation(LookPoint() - transform.position, Vector3.up);
+
+            // Трус: швидко згасає.
+            if (shake > 0.001f)
+            {
+                float t = Time.time * 40f;
+                transform.position += transform.up * (Mathf.PerlinNoise(t, 0f) - 0.5f) * shake * shakeStrength * 2f
+                                      + transform.right * (Mathf.PerlinNoise(0f, t) - 0.5f) * shake * shakeStrength;
+                shake = Mathf.MoveTowards(shake, 0f, 3f * dt);
+            }
         }
 
         Vector3 DesiredPosition()
@@ -45,7 +70,7 @@ namespace Stunt
 
         Vector3 LookPoint() =>
             bike.transform.position + Vector3.up * (lookHeight + 0.4f * wheelieBlend)
-                                    + bike.transform.forward * 1.5f;
+                                    + Quaternion.Euler(0f, bike.Heading, 0f) * Vector3.forward * 1.5f;
 
         public void Snap()
         {

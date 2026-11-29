@@ -100,7 +100,7 @@ namespace Stunt
             bike.Crashed += OnCrashed;
             bike.Respawned += OnRespawned;
             lastPos = bike.transform.position;
-            lastYaw = bike.transform.eulerAngles.y;
+            lastYaw = bike.Heading;
         }
 
         void OnDisable()
@@ -137,7 +137,7 @@ namespace Stunt
             float moved = Vector3.ProjectOnPlane(pos - lastPos, Vector3.up).magnitude;
             lastPos = pos;
 
-            float yawNow = bike.transform.eulerAngles.y;
+            float yawNow = bike.Heading;
             float turned = Mathf.DeltaAngle(lastYaw, yawNow);
             lastYaw = yawNow;
 
@@ -319,7 +319,7 @@ namespace Stunt
             ResetCombo();
             wheelieTurn = 0f;
             stoppieTurn = 0f;
-            lastYaw = bike.transform.eulerAngles.y;
+            lastYaw = bike.Heading;
             CurrentWheelieDistance = 0f;
             CurrentTwelveOClock = 0f;
             lastPos = bike.transform.position;

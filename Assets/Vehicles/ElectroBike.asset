@@ -13,6 +13,11 @@ MonoBehaviour:
   m_Name: ElectroBike
   m_EditorClassIdentifier: Assembly-CSharp::Stunt.VehicleProfile
   displayName: "\u0415\u043B\u0435\u043A\u0442\u0440\u043E\u0431\u0430\u0439\u043A"
+  alwaysStanding: 0
+  hasClutch: 0
+  gears: 1
+  shiftCutTime: 0.25
+  clutchPopImpulse: 110
   maxSpeedKmh: 80
   maxAccel: 7.5
   rearBrakeDecel: 6
@@ -20,18 +25,32 @@ MonoBehaviour:
   coastDecel: 0.6
   airDragK: 0.0025
   steerRate: 95
-  steerAtTopSpeed: 0.35
-  wheelieSteerFactor: 0.7
+  maxLean: 45
+  wheelieMaxLean: 25
+  leanRate: 110
+  tireGrip: 1.15
+  oneWheelGrip: 0.6
+  lockedRearGrip: 0.35
+  lowsideSlip: 6
+  burnoutPivotRate: 90
+  springSag: 0.05
+  springDamping: 0.4
+  suspensionTravel: 0.15
+  groundClearance: 0.25
+  bumpKick: 9
+  landingCompression: 0.005
   balancePoint: 78
-  gravityTorque: 260
-  wheelieTorque: 270
+  gravityTorque: 200
+  wheelieTorque: 235
   wheelieTorqueAtTopSpeed: 0.8
   popImpulse: 90
   popWithoutThrottle: 0.4
   popCooldown: 0.5
   brakePitchTorque: 380
-  pitchDamping: 3
-  crashMargin: 22
+  brakeFadeStart: 38
+  brakeFullAt: 13
+  pitchDamping: 5
+  crashMargin: 28
   hardLandingSpeed: 140
   minWheelieAngle: 6
   twelveOClockWindow: 6

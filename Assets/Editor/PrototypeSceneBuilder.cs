@@ -17,7 +17,7 @@ namespace Stunt.EditorTools
         const string MaterialsDir = "Assets/Materials";
         const string VehiclesDir = "Assets/Vehicles";
         static Material asphalt, lineWhite, lineYellow, curb, grass, metal, bikeBody, bikeDark, tire, jacket, pants, helmet,
-            pitBody, scooterBody;
+            pitBody, scooterBody, cone;
 
         [MenuItem("Stunt/Build Parking Prototype")]
         public static void Build()
@@ -65,6 +65,7 @@ namespace Stunt.EditorTools
             helmet = Mat("Helmet", new Color(0.95f, 0.95f, 0.95f), 0.85f);
             pitBody = Mat("PitBikeBody", new Color(0.85f, 0.1f, 0.12f), 0.7f);
             scooterBody = Mat("ScooterBody", new Color(0.1f, 0.65f, 0.62f), 0.6f);
+            cone = Mat("Cone", new Color(1f, 0.38f, 0.05f), 0.4f);
         }
 
         static Material Mat(string name, Color color, float smoothness, float metallic = 0f)
@@ -107,18 +108,23 @@ namespace Stunt.EditorTools
             p.rearBrakeDecel = 5f;
             p.frontBrakeDecel = 7f;
             p.steerRate = 120f;
-            p.steerAtTopSpeed = 0.5f;
-            p.wheelieSteerFactor = 0.8f;
+            p.maxLean = 32f;
+            p.wheelieMaxLean = 25f;
+            p.leanRate = 140f;
+            p.springSag = 0.03f;
+            p.suspensionTravel = 0.06f;
+            p.groundClearance = 0.12f;
+            p.bumpKick = 14f;
             p.balancePoint = 70f;
-            p.gravityTorque = 380f;
-            p.wheelieTorque = 245f;
-            p.wheelieTorqueAtTopSpeed = 0.7f;
+            p.gravityTorque = 290f;
+            p.wheelieTorque = 285f;
+            p.wheelieTorqueAtTopSpeed = 0.75f;
             p.popImpulse = 150f;
             p.popWithoutThrottle = 0.8f;
             p.popCooldown = 0.4f;
-            p.brakePitchTorque = 450f;
-            p.pitchDamping = 1.8f;
-            p.crashMargin = 12f;
+            p.brakePitchTorque = 420f;
+            p.pitchDamping = 4.5f;
+            p.crashMargin = 20f;
             p.hardLandingSpeed = 160f;
             p.twelveOClockWindow = 4f;
             p.stoppieBalancePoint = 45f;
@@ -147,13 +153,13 @@ namespace Stunt.EditorTools
             p.frontBrakeDecel = 9f;
             p.steerRate = 100f;
             p.balancePoint = 75f;
-            p.gravityTorque = 280f;
-            p.wheelieTorque = 240f;
+            p.gravityTorque = 215f;
+            p.wheelieTorque = 245f;
             p.wheelieTorqueAtTopSpeed = 0.75f;
             p.popImpulse = 60f;
-            p.brakePitchTorque = 360f;
-            p.pitchDamping = 3f;
-            p.crashMargin = 18f;
+            p.brakePitchTorque = 380f;
+            p.pitchDamping = 5f;
+            p.crashMargin = 26f;
             p.wheelRadius = 0.322f;
             p.wheelbase = 1.15f;
         }
@@ -222,6 +228,23 @@ namespace Stunt.EditorTools
             Line(lines, new Vector3(-50f, 0f, 1.5f), new Vector3(3f, 0.15f), lineWhite);
             Line(lines, new Vector3(-51.5f, 0f, 0f), new Vector3(0.15f, 3f), lineWhite);
 
+            // Лежачі поліцейські поперек центрального проїзду: колеса підстрибують, на швидкості підкидає перед.
+            var bumps = new GameObject("SpeedBumps").transform;
+            bumps.SetParent(root, false);
+            foreach (float x in new[] { -32f, -14f, 4f, 20f })
+            {
+                // Циліндр, що лежить поперек і майже весь утоплений в асфальт: над землею 8 см.
+                var bump = Primitive(PrimitiveType.Cylinder, "SpeedBump", bumps, new Vector3(x, -0.17f, 0f),
+                    new Vector3(0.5f, 3.5f, 0.5f), lineYellow, true, Quaternion.Euler(90f, 0f, 0f));
+                bump.isStatic = true;
+            }
+
+            // Слалом із конусів: їх можна збити, байк від цього не падає.
+            var cones = new GameObject("Cones").transform;
+            cones.SetParent(root, false);
+            for (float x = -30f; x <= 30.01f; x += 5f)
+                BuildCone(cones, new Vector3(x, 0f, -22f));
+
             // Ліхтарі для масштабу.
             var lamps = new GameObject("Lamps").transform;
             lamps.SetParent(root, false);
@@ -236,6 +259,29 @@ namespace Stunt.EditorTools
                         new Vector3(0.35f, 0.15f, 1.4f), metal, false);
                 }
             }
+        }
+
+        /// <summary>Дорожній конус: легке фізичне тіло (3 кг).</summary>
+        static void BuildCone(Transform parent, Vector3 pos)
+        {
+            var go = new GameObject("Cone");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            Cube("Base", go.transform, new Vector3(0f, 0.02f, 0f), new Vector3(0.4f, 0.04f, 0.4f), cone, false);
+            Primitive(PrimitiveType.Cylinder, "Body", go.transform, new Vector3(0f, 0.36f, 0f),
+                new Vector3(0.2f, 0.32f, 0.2f), cone, false);
+            Primitive(PrimitiveType.Cylinder, "Stripe", go.transform, new Vector3(0f, 0.42f, 0f),
+                new Vector3(0.205f, 0.06f, 0.205f), lineWhite, false);
+            var capsule = go.AddComponent<CapsuleCollider>();
+            capsule.radius = 0.13f;
+            capsule.height = 0.72f;
+            capsule.center = new Vector3(0f, 0.36f, 0f);
+            var baseBox = go.AddComponent<BoxCollider>();
+            baseBox.size = new Vector3(0.4f, 0.04f, 0.4f);
+            baseBox.center = new Vector3(0f, 0.02f, 0f);
+            var rb = go.AddComponent<Rigidbody>();
+            rb.mass = 3f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
         }
 
         static GameObject Line(Transform parent, Vector3 pos, Vector2 sizeXZ, Material m) =>
@@ -313,6 +359,7 @@ namespace Stunt.EditorTools
             float k = p.wheelbase / (2f * half);
             var model = Empty("Scaled", visual.transform, Vector3.zero);
             model.localScale = Vector3.one * k;
+            visual.modelScale = k;
 
             var rearWheel = Wheel("RearWheel", model, new Vector3(0f, R, -half), R);
             var frontWheel = Wheel("FrontWheel", model, new Vector3(0f, R, half), R);

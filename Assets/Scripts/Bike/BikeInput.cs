@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 namespace Stunt
 {
     /// <summary>
-    /// Збирає керування з клавіатури та геймпада. Клавіатурні газ і переднє гальмо наростають плавно,
+    /// Збирає керування з клавіатури та геймпада. Клавіатурні газ і обидва гальма наростають плавно,
     /// бо від різкого 0→1 вілі неможливо контролювати.
     /// </summary>
     public class BikeInput : MonoBehaviour
@@ -14,6 +14,9 @@ namespace Stunt
         [Tooltip("Як швидко наростає переднє гальмо на Space (повне — за 1/значення секунд).")]
         public float keyboardFrontBrakeRise = 2.5f;
         public float keyboardFrontBrakeFall = 6f;
+        [Tooltip("Як швидко наростає заднє гальмо на S: повне — за 1/значення секунд.")]
+        public float keyboardRearBrakeRise = 3f;
+        public float keyboardRearBrakeFall = 8f;
 
         /// <summary>0..1</summary>
         public float Throttle { get; private set; }
@@ -34,6 +37,7 @@ namespace Stunt
 
         float kbThrottle;
         float kbFrontBrake;
+        float kbRearBrake;
 
         void Update()
         {
@@ -52,7 +56,10 @@ namespace Stunt
                     (w ? keyboardThrottleRise : keyboardThrottleFall) * dt);
                 throttle = kbThrottle;
 
-                if (kb.sKey.isPressed) rear = 1f;
+                bool s = kb.sKey.isPressed;
+                kbRearBrake = Mathf.MoveTowards(kbRearBrake, s ? 1f : 0f,
+                    (s ? keyboardRearBrakeRise : keyboardRearBrakeFall) * dt);
+                rear = kbRearBrake;
                 bool space = kb.spaceKey.isPressed;
                 kbFrontBrake = Mathf.MoveTowards(kbFrontBrake, space ? 1f : 0f,
                     (space ? keyboardFrontBrakeRise : keyboardFrontBrakeFall) * dt);

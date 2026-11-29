@@ -35,18 +35,46 @@ namespace Stunt
         public float airDragK = 0.0025f;
         [Tooltip("Швидкість повороту на низькій швидкості, град/с.")]
         public float steerRate = 95f;
-        [Tooltip("Наскільки поворот слабшає на максимальній швидкості (0..1).")]
-        public float steerAtTopSpeed = 0.35f;
-        [Tooltip("Множник повороту у вілі.")]
-        public float wheelieSteerFactor = 0.7f;
+
+        [Header("Нахил і зчеплення з дорогою")]
+        [Tooltip("Найбільший нахил у повороті, градуси.")]
+        public float maxLean = 45f;
+        [Tooltip("Найбільший нахил у вілі (для кола у вілі).")]
+        public float wheelieMaxLean = 25f;
+        [Tooltip("Як швидко байк переходить з нахилу в нахил, град/с.")]
+        public float leanRate = 110f;
+        [Tooltip("Зчеплення шини з асфальтом (частка g). Більше — тримає крутіші повороти.")]
+        public float tireGrip = 1.15f;
+        [Tooltip("Частка зчеплення, коли на землі одне колесо (вілі, стопі).")]
+        public float oneWheelGrip = 0.6f;
+        [Tooltip("Частка зчеплення, коли заднє колесо заблоковане гальмом — байк заносить.")]
+        public float lockedRearGrip = 0.35f;
+        [Tooltip("Бічне ковзання (м/с), після якого байк лягає на бік.")]
+        public float lowsideSlip = 6f;
+        [Tooltip("Швидкість «пончиків» у бернауті з кермом, град/с.")]
+        public float burnoutPivotRate = 90f;
+
+        [Header("Підвіска")]
+        [Tooltip("Просідання підвіски під вагою в спокої, м.")]
+        public float springSag = 0.05f;
+        [Tooltip("Демпфування (1 — без розгойдувань, менше — пружинить).")]
+        public float springDamping = 0.4f;
+        [Tooltip("Хід підвіски до упору, м.")]
+        public float suspensionTravel = 0.15f;
+        [Tooltip("Висота рами над землею: нижчі перешкоди переїжджаєш колесами.")]
+        public float groundClearance = 0.25f;
+        [Tooltip("Наскільки перешкода під колесом підкидає його (град/с на кожен м/с підйому).")]
+        public float bumpKick = 9f;
+        [Tooltip("Наскільки сильно приземлення колеса стискає підвіску.")]
+        public float landingCompression = 0.005f;
 
         [Header("Вілі")]
         [Tooltip("Кут, на якому гравітація не тягне ні вперед, ні назад.")]
         public float balancePoint = 78f;
         [Tooltip("Наскільки сильно гравітація повертає переднє колесо вниз.")]
-        public float gravityTorque = 260f;
+        public float gravityTorque = 200f;
         [Tooltip("Підйом від газу на малій швидкості. Працює лише коли переднє колесо вже в повітрі.")]
-        public float wheelieTorque = 270f;
+        public float wheelieTorque = 235f;
         [Tooltip("Частка підйому від газу, що лишається на максимальній швидкості.")]
         public float wheelieTorqueAtTopSpeed = 0.8f;
         [Tooltip("Ривок на Ctrl: швидкість, з якою вилітає переднє колесо, град/с (на повному газу).")]
@@ -57,9 +85,13 @@ namespace Stunt
         public float popCooldown = 0.5f;
         [Tooltip("Як сильно заднє гальмо опускає переднє колесо.")]
         public float brakePitchTorque = 380f;
-        public float pitchDamping = 3f;
+        [Tooltip("На скільки градусів нижче точки балансу заднє гальмо перестає діяти (ближче до землі — нуль).")]
+        public float brakeFadeStart = 38f;
+        [Tooltip("На скільки градусів нижче точки балансу гальмо вже діє на повну.")]
+        public float brakeFullAt = 13f;
+        public float pitchDamping = 5f;
         [Tooltip("На скільки градусів за точку балансу можна зайти до перекидання.")]
-        public float crashMargin = 22f;
+        public float crashMargin = 28f;
         [Tooltip("Швидкість падіння переднього колеса (град/с), вище якої приземлення жорстке.")]
         public float hardLandingSpeed = 140f;
         [Tooltip("З якого кута рахується вілі.")]

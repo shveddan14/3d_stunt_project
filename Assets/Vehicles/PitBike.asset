@@ -25,18 +25,32 @@ MonoBehaviour:
   coastDecel: 0.6
   airDragK: 0.0025
   steerRate: 100
-  steerAtTopSpeed: 0.35
-  wheelieSteerFactor: 0.7
+  maxLean: 45
+  wheelieMaxLean: 25
+  leanRate: 110
+  tireGrip: 1.15
+  oneWheelGrip: 0.6
+  lockedRearGrip: 0.35
+  lowsideSlip: 6
+  burnoutPivotRate: 90
+  springSag: 0.05
+  springDamping: 0.4
+  suspensionTravel: 0.15
+  groundClearance: 0.25
+  bumpKick: 9
+  landingCompression: 0.005
   balancePoint: 75
-  gravityTorque: 280
-  wheelieTorque: 240
+  gravityTorque: 215
+  wheelieTorque: 245
   wheelieTorqueAtTopSpeed: 0.75
   popImpulse: 60
   popWithoutThrottle: 0.4
   popCooldown: 0.5
-  brakePitchTorque: 360
-  pitchDamping: 3
-  crashMargin: 18
+  brakePitchTorque: 380
+  brakeFadeStart: 38
+  brakeFullAt: 13
+  pitchDamping: 5
+  crashMargin: 26
   hardLandingSpeed: 140
   minWheelieAngle: 6
   twelveOClockWindow: 6

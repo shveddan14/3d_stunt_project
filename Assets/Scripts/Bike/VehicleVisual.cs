@@ -14,5 +14,7 @@ namespace Stunt
         [Tooltip("Тулуб вершника: зсувається, коли він встає або робить ривок.")]
         public Transform riderBody;
         public ParticleSystem burnoutSmoke;
+        [Tooltip("Масштаб моделі (пітбайк — зменшена рама електробайка). Для ходу коліс підвіски.")]
+        public float modelScale = 1f;
     }
 }

@@ -17,13 +17,16 @@ namespace Stunt
     }
 
     /// <summary>
-    /// Аркадна фізика байка з вілі.
+    /// Фізика байка з вілі.
     ///
-    /// Корінь — Rigidbody без обертання, що ковзає по землі на коробці без тертя: швидкість і поворот
-    /// задає скрипт. Кут вілі (pitch) — окрема 1D-симуляція навколо задньої осі:
-    ///   газ і нахил назад піднімають переднє колесо, гравітація тягне його вниз до точки балансу,
-    ///   а за нею — назад, у перекидання. Заднє гальмо опускає перед.
-    /// Так фізика вілі повністю під контролем і її легко докручувати, на відміну від WheelCollider.
+    /// Поки їдеш, корінь — Rigidbody без обертання. Його тримають над землею дві «пружини» коліс
+    /// (промені вниз під задньою і передньою віссю), тож байк просідає, підстрибує на лежачих
+    /// поліцейських і перекочується через бордюри. Курс і швидкість задає скрипт:
+    ///   • поворот — через нахил: що більший нахил і менша швидкість, то крутіше;
+    ///   • зчеплення з дорогою обмежене: різкий поворот, заблоковане заднє колесо чи вілі дають занос.
+    /// Кут вілі (pitch) — окрема 1D-модель навколо задньої осі (стопі — навколо передньої):
+    ///   газ піднімає переднє колесо, гравітація тягне до точки балансу і далі назад, заднє гальмо опускає.
+    /// При падінні байк стає звичайним фізичним тілом і кувиркається сам, а вершник — регдолом.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     public class WheelieBike : MonoBehaviour
@@ -44,18 +47,27 @@ namespace Stunt
         public Transform pitchPivot;
 
         [Header("Удари")]
-        [Tooltip("Зміна швидкості при ударі (м/с), після якої байк падає.")]
+        [Tooltip("Швидкість удару (м/с) об стіну чи стовп, після якої байк падає.")]
         public float crashImpactSpeed = 6f;
+        [Tooltip("Легші за це тіла (конуси) не валять байк, а відлітають.")]
+        public float ignoreMassBelow = 20f;
 
-        // ---- Стан, який читають HUD і очки ----
+        // ---- Стан, який читають HUD, очки і камера ----
         public BikeState State { get; private set; } = BikeState.Riding;
-        /// <summary>Кут вілі в градусах. 0 = обидва колеса на землі.</summary>
+        /// <summary>Кут вілі в градусах. 0 = обидва колеса на землі, мінус — стопі.</summary>
         public float Pitch { get; private set; }
         public float PitchVelocity { get; private set; }
-        /// <summary>Швидкість уздовж руху, м/с.</summary>
+        /// <summary>Швидкість уздовж курсу, м/с.</summary>
         public float Speed { get; private set; }
         public float SpeedKmh => Speed * 3.6f;
+        /// <summary>Бічне ковзання (занос), м/с. Плюс — вправо.</summary>
+        public float Slip { get; private set; }
+        /// <summary>Нахил у повороті, градуси. Плюс — вправо.</summary>
+        public float Lean { get; private set; }
+        /// <summary>Курс (градуси). Під час падіння завмирає, щоб камера не крутилась разом з байком.</summary>
+        public float Heading => yaw;
         public bool Standing { get; private set; }
+        /// <summary>Заднє колесо на землі (є тяга).</summary>
         public bool Grounded { get; private set; }
         public bool InWheelie => State == BikeState.Riding && Pitch >= profile.minWheelieAngle;
         public bool AtTwelveOClock =>
@@ -64,6 +76,8 @@ namespace Stunt
         public bool InStoppie => State == BikeState.Riding && Pitch <= -profile.minStoppieAngle;
         /// <summary>Бернаут: газ + переднє гальмо на місці, заднє колесо буксує.</summary>
         public bool InBurnout { get; private set; }
+        /// <summary>Заднє колесо ковзає (занос, заблоковане колесо).</summary>
+        public bool Skidding => State == BikeState.Riding && Mathf.Abs(Slip) > 1.2f && Grounded;
 
         /// <summary>Номер активного транспорту в vehicles.</summary>
         public int CurrentVehicle { get; private set; } = -1;
@@ -75,42 +89,65 @@ namespace Stunt
 
         /// <summary>Колесо повернулось на землю після вілі або стопі. Аргумент — швидкість падіння, град/с.</summary>
         public event Action<TrickSide, float> Landed;
+        /// <summary>Удар підвіски (приземлення, лежачий поліцейський). Аргумент — сила 0..1.</summary>
+        public event Action<float> Bumped;
         public event Action Crashed;
         public event Action Respawned;
         public event Action VehicleChanged;
 
+        const float G = 9.81f;
+        const string KeyVehicle = "stunt.vehicle";
+
         Rigidbody rb;
+        BoxCollider body;
+        PhysicsMaterial slickMaterial, crashMaterial;
         float yaw;
         float roll;
         float rearWheelAngle, frontWheelAngle;
         float popCooldownLeft;
         float popKick;
+        float wobblePhase;
+        float squat;
         Vector3 pivotVelocity;
-        bool crashedForward;
         Vector3 pitchPivotRestPos;
         Vector3 spawnPosition;
         float spawnYaw;
+
+        // Підвіска: висота землі під кожним колесом і стиск.
+        float groundRear, groundFront;
+        float prevGroundRear, prevGroundFront;
+        float compRear, compFront;
+        float prevCompRear, prevCompFront;
+        bool contactRear, contactFront;
+        bool hasGroundSample;
+        float terrainPitch;
+        float surfaceGrip = 1f;
+
         // Частини активної моделі.
         Transform rearWheel, frontWheel, rider, riderBody;
+        Vector3 rearWheelRest, frontWheelRest;
+        float modelScale = 1f;
         ParticleSystem burnoutSmoke;
+        RiderRagdoll ragdoll;
         Vector3 riderLocalPos;
         Quaternion riderLocalRot;
         Transform riderParent;
         Vector3 riderBodyRestPos;
-        // Початкові пози вершників усіх моделей (щоб повертати після падіння).
+        // Початкові пози всіх моделей (щоб повертати після падіння).
         Transform[] riderParents;
-        Vector3[] riderPositions, riderBodyRests;
+        Vector3[] riderPositions, riderBodyRests, rearRests, frontRests;
         Quaternion[] riderRotations;
-        BoxCollider body;
         float shiftCutLeft;
         bool clutchWasIn;
-        const string KeyVehicle = "stunt.vehicle";
         readonly RaycastHit[] hits = new RaycastHit[8];
+
+        // ============================================================ Налаштування
 
         void Awake()
         {
             rb = GetComponent<Rigidbody>();
             rb.freezeRotation = true;
+            rb.useGravity = true;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             if (input == null) input = GetComponent<BikeInput>();
@@ -120,12 +157,22 @@ namespace Stunt
             spawnYaw = yaw;
 
             body = GetComponent<BoxCollider>();
+            slickMaterial = body != null ? body.sharedMaterial : null;
+            crashMaterial = new PhysicsMaterial("BikeCrash")
+            {
+                dynamicFriction = 0.5f,
+                staticFriction = 0.6f,
+                bounciness = 0.15f,
+                frictionCombine = PhysicsMaterialCombine.Average,
+            };
 
             int n = vehicles?.Length ?? 0;
             riderParents = new Transform[n];
             riderPositions = new Vector3[n];
             riderRotations = new Quaternion[n];
             riderBodyRests = new Vector3[n];
+            rearRests = new Vector3[n];
+            frontRests = new Vector3[n];
             for (int i = 0; i < n; i++)
             {
                 var v = vehicles[i].visual;
@@ -135,8 +182,13 @@ namespace Stunt
                     riderParents[i] = v.rider.parent;
                     riderPositions[i] = v.rider.localPosition;
                     riderRotations[i] = v.rider.localRotation;
+                    var rd = v.rider.GetComponent<RiderRagdoll>();
+                    if (rd == null) rd = v.rider.gameObject.AddComponent<RiderRagdoll>();
+                    rd.bodyRoot = v.riderBody != null ? v.riderBody : v.rider;
                 }
                 if (v.riderBody != null) riderBodyRests[i] = v.riderBody.localPosition;
+                if (v.rearWheel != null) rearRests[i] = v.rearWheel.localPosition;
+                if (v.frontWheel != null) frontRests[i] = v.frontWheel.localPosition;
             }
 
             int start = PlayerPrefs.GetInt(KeyVehicle, startVehicle);
@@ -155,22 +207,21 @@ namespace Stunt
             var v = slot.visual;
             rearWheel = v.rearWheel;
             frontWheel = v.frontWheel;
+            rearWheelRest = rearRests[i];
+            frontWheelRest = frontRests[i];
+            modelScale = Mathf.Max(0.01f, v.modelScale);
             rider = v.rider;
             riderBody = v.riderBody;
+            ragdoll = rider != null ? rider.GetComponent<RiderRagdoll>() : null;
             burnoutSmoke = v.burnoutSmoke;
             riderParent = riderParents[i];
             riderLocalPos = riderPositions[i];
             riderLocalRot = riderRotations[i];
             riderBodyRestPos = riderBodyRests[i];
 
-            // Опора кута стоїть на задній осі цього транспорту.
             pitchPivotRestPos = new Vector3(0f, profile.wheelRadius, -profile.wheelbase * 0.5f);
-            if (pitchPivot != null) pitchPivot.localPosition = pitchPivotRestPos;
-            if (body != null)
-            {
-                body.size = new Vector3(0.45f, 0.9f, profile.wheelbase + 2f * profile.wheelRadius);
-                body.center = new Vector3(0f, 0.45f, 0f);
-            }
+            ResetPivots();
+            SetRidingCollider();
 
             Standing = profile.alwaysStanding;
             Gear = 1;
@@ -178,18 +229,41 @@ namespace Stunt
             ClutchIn = false;
             clutchWasIn = false;
             shiftCutLeft = 0f;
+            hasGroundSample = false;
         }
+
+        /// <summary>
+        /// Коробка байка, поки їдеш: піднята над землею (під нею проходять бордюри й лежачі поліцейські),
+        /// без тертя, щоб не гальмувала об стіни. Землю тримають промені коліс.
+        /// </summary>
+        void SetRidingCollider()
+        {
+            if (body == null) return;
+            float len = profile.wheelbase + 2f * profile.wheelRadius;
+            body.size = new Vector3(0.45f, 0.65f, len);
+            body.center = new Vector3(0f, profile.groundClearance + 0.325f, 0f);
+            body.sharedMaterial = slickMaterial;
+        }
+
+        void ResetPivots()
+        {
+            if (pitchPivot != null)
+            {
+                pitchPivot.localPosition = pitchPivotRestPos;
+                pitchPivot.localRotation = Quaternion.identity;
+            }
+            if (rollPivot != null) rollPivot.localRotation = Quaternion.identity;
+        }
+
+        // ============================================================ Перемикання і респавн
 
         /// <summary>Пересісти на інший транспорт прямо на місці.</summary>
         public void SwitchVehicle(int i)
         {
             if (vehicles == null || i < 0 || i >= vehicles.Length || i == CurrentVehicle) return;
+            if (State == BikeState.Crashed) RecoverFromCrash(transform.position + Vector3.up * 0.3f, yaw);
             ReattachRider();
-            State = BikeState.Riding;
-            Pitch = 0f;
-            PitchVelocity = 0f;
-            Speed = 0f;
-            InBurnout = false;
+            ResetRideState();
             if (burnoutSmoke != null) burnoutSmoke.Clear();
             SelectVehicle(i);
             PlayerPrefs.SetInt(KeyVehicle, i);
@@ -199,43 +273,219 @@ namespace Stunt
             VehicleChanged?.Invoke();
         }
 
+        public void Respawn()
+        {
+            RecoverFromCrash(spawnPosition, spawnYaw);
+            ReattachRider();
+            ResetRideState();
+            yaw = spawnYaw;
+            Gear = 1;
+            shiftCutLeft = 0f;
+            input.ConsumePop();
+            rb.linearVelocity = Vector3.zero;
+            rb.position = spawnPosition;
+            rb.rotation = Quaternion.Euler(0f, spawnYaw, 0f);
+            transform.SetPositionAndRotation(spawnPosition, Quaternion.Euler(0f, spawnYaw, 0f));
+            hasGroundSample = false;
+            Respawned?.Invoke();
+        }
+
+        void ResetRideState()
+        {
+            State = BikeState.Riding;
+            Pitch = 0f;
+            PitchVelocity = 0f;
+            Speed = 0f;
+            Slip = 0f;
+            Lean = 0f;
+            roll = 0f;
+            popCooldownLeft = 0f;
+            InBurnout = false;
+            Standing = profile.alwaysStanding;
+        }
+
+        /// <summary>Повертає фізику «їзди» після падіння: без обертання, піднятий колайдер, рівно.</summary>
+        void RecoverFromCrash(Vector3 position, float heading)
+        {
+            if (State != BikeState.Crashed) return;
+            rb.angularVelocity = Vector3.zero;
+            rb.freezeRotation = true;
+            var upright = Quaternion.Euler(0f, heading, 0f);
+            rb.rotation = upright;
+            rb.position = position;
+            transform.SetPositionAndRotation(position, upright);
+            yaw = heading;
+            SetRidingCollider();
+            ResetPivots();
+        }
+
+        public void SetSpawn(Vector3 position, float yawDegrees)
+        {
+            spawnPosition = position;
+            spawnYaw = yawDegrees;
+        }
+
+        // ============================================================ Цикл
+
         void Update()
         {
             if (input.ConsumeRespawn()) Respawn();
             int select = input.ConsumeVehicleSelect();
             if (select >= 0) SwitchVehicle(select);
             if (State == BikeState.Riding && input.ConsumeStand() && !profile.alwaysStanding) Standing = !Standing;
-            UpdateVisuals(Time.deltaTime);
+            if (State == BikeState.Riding) UpdateVisuals(Time.deltaTime);
+            else UpdateCrashVisuals(Time.deltaTime);
         }
 
         void FixedUpdate()
         {
-            float dt = Time.fixedDeltaTime;
-            Grounded = CheckGrounded();
+            if (State == BikeState.Crashed) return; // байк і вершник — звичайна фізика
 
-            if (State == BikeState.Riding) SimulateRiding(dt);
-            else SimulateCrashed(dt);
+            float dt = Time.fixedDeltaTime;
+            SampleGround(dt);
+            ApplySuspension(dt);
+            SimulateRiding(dt);
+            if (State == BikeState.Crashed) return;
 
             rb.MoveRotation(Quaternion.Euler(0f, yaw, 0f));
             Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            Vector3 v = rb.linearVelocity;
-            rb.linearVelocity = fwd * Speed + Vector3.up * v.y + pivotVelocity;
+            Vector3 right = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+            rb.linearVelocity = fwd * Speed + right * Slip + Vector3.up * rb.linearVelocity.y + pivotVelocity;
             pivotVelocity = Vector3.zero;
         }
+
+        // ============================================================ Підвіска і рельєф
+
+        /// <summary>Висота землі під задньою і передньою віссю (промені вниз).</summary>
+        void SampleGround(float dt)
+        {
+            Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            float half = profile.wheelbase * 0.5f;
+            float top = 0.8f;
+            Vector3 pos = rb.position;
+
+            prevGroundRear = groundRear;
+            prevGroundFront = groundFront;
+            bool hitR = CastGround(pos - fwd * half + Vector3.up * top, out groundRear, out float gripR);
+            bool hitF = CastGround(pos + fwd * half + Vector3.up * top, out groundFront, out _);
+            if (!hitR) groundRear = pos.y - 10f;
+            if (!hitF) groundFront = pos.y - 10f;
+            surfaceGrip = gripR;
+            if (!hasGroundSample)
+            {
+                prevGroundRear = groundRear;
+                prevGroundFront = groundFront;
+                hasGroundSample = true;
+            }
+
+            // Нахил дороги вздовж байка (лежачі поліцейські, бордюри), коли стоїть на обох колесах.
+            float target = Mathf.Abs(Pitch) < 0.01f && hitR && hitF
+                ? Mathf.Atan2(groundFront - groundRear, profile.wheelbase) * Mathf.Rad2Deg
+                : 0f;
+            terrainPitch = Mathf.Lerp(terrainPitch, target, 1f - Mathf.Exp(-20f * dt));
+        }
+
+        bool CastGround(Vector3 from, out float height, out float grip)
+        {
+            height = 0f;
+            grip = 1f;
+            int n = Physics.RaycastNonAlloc(from, Vector3.down, hits, 2f, ~0, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            bool found = false;
+            for (int i = 0; i < n; i++)
+            {
+                var h = hits[i];
+                if (h.rigidbody == rb || (h.rigidbody != null && !h.rigidbody.isKinematic)) continue; // себе й регдол не рахуємо
+                if (h.distance < best)
+                {
+                    best = h.distance;
+                    height = h.point.y;
+                    grip = h.collider.name == "Grass" ? 0.6f : 1f;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        /// <summary>
+        /// Пружина і амортизатор під кожним колесом, що зараз на землі. Колесо у вілі чи стопі в повітрі
+        /// не тримає. Різкий підйом землі під переднім колесом (лежачий поліцейський) підкидає перед.
+        /// </summary>
+        void ApplySuspension(float dt)
+        {
+            var p = profile;
+            float y = rb.position.y;
+            bool rearDown = Pitch >= -0.01f;
+            bool frontDown = Pitch <= 0.01f;
+
+            prevCompRear = compRear;
+            prevCompFront = compFront;
+            // Стиск: скільки колесо «зайшло» в землю відносно вільного ходу. У спокої — springSag.
+            compRear = groundRear - y + p.springSag;
+            compFront = groundFront - y + p.springSag;
+            contactRear = rearDown && compRear > 0f;
+            contactFront = frontDown && compFront > 0f;
+            Grounded = contactRear || (rearDown && compRear > -0.04f);
+
+            float k = rb.mass * G / (2f * p.springSag);
+            float c = 2f * Mathf.Sqrt(k * rb.mass * 0.5f) * p.springDamping;
+            float force = 0f;
+            float bump = 0f;
+            if (contactRear)
+            {
+                float rate = (compRear - prevCompRear) / dt;
+                force += k * compRear + c * rate;
+                if (compRear > p.suspensionTravel) force += k * 8f * (compRear - p.suspensionTravel); // упор
+                bump = Mathf.Max(bump, rate);
+            }
+            if (contactFront)
+            {
+                float rate = (compFront - prevCompFront) / dt;
+                force += k * compFront + c * rate;
+                if (compFront > p.suspensionTravel) force += k * 8f * (compFront - p.suspensionTravel);
+                bump = Mathf.Max(bump, rate);
+            }
+            if (force > 0f) rb.AddForce(Vector3.up * force, ForceMode.Force);
+            if (bump > 1.2f) Bumped?.Invoke(Mathf.Clamp01((bump - 1.2f) / 4f));
+
+            // Перешкода під колесом на швидкості підкидає це колесо.
+            float riseF = (groundFront - prevGroundFront) / dt;
+            float riseR = (groundRear - prevGroundRear) / dt;
+            if (State == BikeState.Riding && Speed > 2f)
+            {
+                if (frontDown && Pitch >= -0.01f && riseF > 0.4f && riseF < 20f)
+                {
+                    Pitch = Mathf.Max(Pitch, 0.05f);
+                    PitchVelocity += riseF * p.bumpKick;
+                }
+                else if (rearDown && Pitch <= 0.01f && riseR > 0.4f && riseR < 20f)
+                {
+                    Pitch = Mathf.Min(Pitch, -0.05f);
+                    PitchVelocity -= riseR * p.bumpKick * 0.6f;
+                }
+            }
+        }
+
+        // ============================================================ Їзда
 
         void SimulateRiding(float dt)
         {
             var p = profile;
-            Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            Quaternion headingRot = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 fwd = headingRot * Vector3.forward;
+            Vector3 right = headingRot * Vector3.right;
 
             // Якщо байк уперся в перешкоду, справжня швидкість менша за нашу — підхоплюємо її.
-            float actual = Vector3.Dot(rb.linearVelocity, fwd);
+            Vector3 v = rb.linearVelocity;
+            float actual = Vector3.Dot(v, fwd);
             if (actual < Speed - 0.5f) Speed = Mathf.Max(0f, actual);
+            float actualSide = Vector3.Dot(v, right);
+            if (Mathf.Abs(actualSide) < Mathf.Abs(Slip) - 0.5f) Slip = actualSide;
 
             float speed01 = Mathf.Clamp01(Speed / p.MaxSpeed);
             bool flat = Mathf.Abs(Pitch) <= 0.01f;
-            bool rearDown = Pitch >= -0.01f;   // заднє колесо на землі (рівно або вілі)
-            bool frontOnGround = Pitch <= 0.01f; // переднє на землі (рівно або стопі)
+            bool rearDown = Pitch >= -0.01f;
+            bool frontOnGround = Pitch <= 0.01f;
 
             // --- Трансмісія: зчеплення і передачі (пітбайк). 0 = тяги немає. ---
             float drive = UpdateDrivetrain(dt, flat);
@@ -247,28 +497,62 @@ namespace Stunt
             if (rearDown) decel += input.RearBrake * p.rearBrakeDecel;
             if (frontOnGround)
                 decel += input.FrontBrake * (InStoppie ? p.stoppieBrakeDecel : p.frontBrakeDecel);
+            float oldSpeed = Speed;
             Speed = Mathf.Max(0f, Speed + (accel - decel) * dt);
             if (Speed < 0.05f && input.Throttle < 0.01f) Speed = 0f;
+            // Присідання задньої підвіски від розгону (лише візуально).
+            squat = Mathf.Lerp(squat, Mathf.Clamp((Speed - oldSpeed) / dt / p.maxAccel, -1f, 1f), 1f - Mathf.Exp(-6f * dt));
+
+            InBurnout = Grounded && flat && Speed < 1.5f && input.Throttle > 0.4f && input.FrontBrake > 0.4f;
 
             // --- Поворот ---
-            if (InStoppie)
+            float oldYaw = yaw;
+            if (InStoppie || InBurnout)
             {
-                // У стопі кермо розвертає зад навколо переднього колеса (для стопі з розворотом).
-                float oldYaw = yaw;
-                yaw += input.Steer * p.stoppiePivotRate * dt;
-                Vector3 oldFwd = Quaternion.Euler(0f, oldYaw, 0f) * Vector3.forward;
+                // У стопі кермо розвертає зад навколо переднього колеса; у бернауті — «пончики».
+                float rate = InStoppie ? p.stoppiePivotRate : p.burnoutPivotRate * input.Throttle;
+                yaw += input.Steer * rate * dt;
+                Lean = Mathf.MoveTowards(Lean, 0f, p.leanRate * dt);
                 Vector3 newFwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-                // Корінь байка посередині між колесами: зсуваємо його так, щоб переднє колесо стояло на місці.
-                pivotVelocity = (oldFwd - newFwd) * (p.wheelbase * 0.5f) / dt;
+                // Корінь посередині між колесами: зсуваємо його так, щоб переднє колесо стояло на місці.
+                pivotVelocity = (fwd - newFwd) * (p.wheelbase * 0.5f) / dt;
             }
             else
             {
-                float steerScale = Mathf.Lerp(1f, p.steerAtTopSpeed, speed01) * Mathf.Clamp01(Speed / 2f);
-                if (InWheelie) steerScale *= p.wheelieSteerFactor;
-                yaw += input.Steer * p.steerRate * steerScale * dt;
+                // Нахил: на швидкості кермо нахиляє байк, і нахил повертає (g·tan(нахилу)/швидкість).
+                // На малій швидкості повертає саме кермо.
+                float maxLean = InWheelie ? p.wheelieMaxLean : p.maxLean;
+                float leanAuthority = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.5f, 6f, Speed));
+                Lean = Mathf.MoveTowards(Lean, input.Steer * maxLean * leanAuthority, p.leanRate * dt);
+
+                float yawFromLean = Speed > 0.5f ? Mathf.Tan(Lean * Mathf.Deg2Rad) * G / Speed * Mathf.Rad2Deg : 0f;
+                float yawFromBar = input.Steer * p.steerRate * Mathf.Clamp01(Speed / 2f);
+                float yawRate = Mathf.Lerp(yawFromBar, yawFromLean, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2f, 6f, Speed)));
+                yawRate = Mathf.Clamp(yawRate, -p.steerRate * 1.3f, p.steerRate * 1.3f);
+                yaw += yawRate * dt;
             }
 
-            InBurnout = Grounded && flat && Speed < 1.5f && input.Throttle > 0.4f && input.FrontBrake > 0.4f;
+            // --- Зчеплення з дорогою і занос ---
+            // Швидкість лишається там, куди їхав; курс повернувся. Різницю «з'їдає» шина, скільки може.
+            Vector3 vel = fwd * Speed + right * Slip;
+            Quaternion newRot = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 nFwd = newRot * Vector3.forward, nRight = newRot * Vector3.right;
+            Speed = Mathf.Max(0f, Vector3.Dot(vel, nFwd));
+            Slip = Vector3.Dot(vel, nRight);
+
+            float gripFactor = 1f;
+            if (!flat) gripFactor *= p.oneWheelGrip;                      // вілі / стопі — одне колесо
+            if (rearDown && input.RearBrake > 0.7f && Speed > 3f) gripFactor *= p.lockedRearGrip; // заблоковане колесо
+            if (!Grounded && !InStoppie) gripFactor *= 0.2f;
+            float grip = p.tireGrip * surfaceGrip * gripFactor * G;
+            Slip = Mathf.MoveTowards(Slip, 0f, grip * dt);
+
+            // Занадто сильний занос на швидкості — байк лягає на бік.
+            if (Mathf.Abs(Slip) > p.lowsideSlip && Speed > 5f)
+            {
+                Crash(CrashKind.Lowside);
+                return;
+            }
 
             // --- Ривок (Ctrl): вириває переднє колесо. Сам газ з землі колесо не піднімає. ---
             popCooldownLeft -= dt;
@@ -281,6 +565,12 @@ namespace Stunt
                 popKick = 1f;
             }
 
+            SimulatePitch(dt, drive, speed01, flat);
+        }
+
+        void SimulatePitch(float dt, float drive, float speed01, bool flat)
+        {
+            var p = profile;
             float torque;
             if (Pitch > 0f)
             {
@@ -289,7 +579,11 @@ namespace Stunt
                     ? input.Throttle * drive * p.wheelieTorque * Mathf.Lerp(1f, p.wheelieTorqueAtTopSpeed, speed01)
                     : 0f;
                 torque -= p.gravityTorque * Mathf.Cos((Pitch + 90f - p.balancePoint) * Mathf.Deg2Rad);
-                torque -= input.RearBrake * p.brakePitchTorque;
+                // Заднє гальмо рятує від перекидання біля точки балансу, але ближче до землі слабшає до нуля:
+                // ним не можна «кинути» байк на переднє колесо.
+                float brakeFade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(
+                    p.balancePoint - p.brakeFadeStart, p.balancePoint - p.brakeFullAt, Pitch));
+                torque -= input.RearBrake * p.brakePitchTorque * brakeFade;
             }
             else
             {
@@ -313,12 +607,13 @@ namespace Stunt
             PitchVelocity += torque * dt;
             Pitch += PitchVelocity * dt;
 
-            // Перетнули нуль — колесо стало на землю.
+            // Перетнули нуль — колесо стало на землю. Підвіска приймає удар.
             if (before > 0f && Pitch <= 0f)
             {
                 float impact = -PitchVelocity;
                 Pitch = 0f;
                 PitchVelocity = 0f;
+                LandingHit(impact);
                 if (impact > 1f) Landed?.Invoke(TrickSide.Wheelie, impact);
             }
             else if (before < 0f && Pitch >= 0f)
@@ -326,11 +621,21 @@ namespace Stunt
                 float impact = PitchVelocity;
                 Pitch = 0f;
                 PitchVelocity = 0f;
+                LandingHit(impact);
                 if (impact > 1f) Landed?.Invoke(TrickSide.Stoppie, impact);
             }
 
-            if (Pitch >= p.CrashAngle) Crash();
-            else if (Pitch <= -p.StoppieCrashAngle) Crash();
+            if (Pitch >= p.CrashAngle) Crash(CrashKind.LoopOut);
+            else if (Pitch <= -p.StoppieCrashAngle) Crash(CrashKind.OverTheBars);
+        }
+
+        /// <summary>Колесо гупнуло об землю: байк просідає на підвісці і відскакує.</summary>
+        void LandingHit(float impactDegPerSec)
+        {
+            if (impactDegPerSec < 5f) return;
+            float push = impactDegPerSec * profile.landingCompression;
+            rb.AddForce(Vector3.down * push, ForceMode.VelocityChange);
+            Bumped?.Invoke(Mathf.Clamp01(impactDegPerSec / 200f));
         }
 
         /// <summary>
@@ -394,161 +699,186 @@ namespace Stunt
             return p.gears > 1 ? Mathf.Lerp(1.25f, 0.8f, (Gear - 1f) / (p.gears - 1f)) : 1f;
         }
 
-        void SimulateCrashed(float dt)
-        {
-            Speed = Mathf.MoveTowards(Speed, 0f, 9f * dt);
-            // Байк перекидається назад і лягає на бік.
-            if (crashedForward)
-            {
-                // Перекинувся через переднє колесо.
-                if (Pitch > -100f)
-                {
-                    PitchVelocity = Mathf.Min(PitchVelocity, -60f) - 300f * dt;
-                    Pitch = Mathf.Max(-100f, Pitch + PitchVelocity * dt);
-                }
-            }
-            else if (Pitch < 100f)
-            {
-                PitchVelocity = Mathf.Max(PitchVelocity, 60f) + 300f * dt;
-                Pitch = Mathf.Min(100f, Pitch + PitchVelocity * dt);
-            }
-        }
+        // ============================================================ Удари і падіння
 
-        bool CheckGrounded()
-        {
-            int n = Physics.RaycastNonAlloc(transform.position + Vector3.up * 0.3f, Vector3.down, hits, 0.45f,
-                ~0, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < n; i++)
-                if (hits[i].rigidbody != rb) return true;
-            return false;
-        }
+        public enum CrashKind { LoopOut, OverTheBars, Lowside, Impact }
 
         void OnCollisionEnter(Collision c)
         {
             if (State != BikeState.Riding) return;
-            // Ігноруємо землю: удар має бути збоку.
+            // Конуси й інша легка дрібниця відлітають, байк не падає.
+            if (c.rigidbody != null && c.rigidbody.mass < ignoreMassBelow) return;
             foreach (var contact in c.contacts)
             {
+                // Удар має бути збоку або спереду, а не знизу.
                 if (Mathf.Abs(contact.normal.y) < 0.6f && c.relativeVelocity.magnitude > crashImpactSpeed)
                 {
-                    Crash();
+                    Crash(CrashKind.Impact);
                     return;
                 }
             }
         }
 
-        public void Crash()
+        public void Crash() => Crash(CrashKind.Impact);
+
+        /// <summary>
+        /// Байк стає звичайним фізичним тілом у тій позі, в якій його видно (з кутом вілі й нахилом),
+        /// і далі кувиркається сам. Вершник розсипається регдолом.
+        /// </summary>
+        public void Crash(CrashKind kind)
         {
             if (State == BikeState.Crashed) return;
             State = BikeState.Crashed;
             InBurnout = false;
-            crashedForward = Pitch < 0f;
-            if (crashedForward ? PitchVelocity > 0f : PitchVelocity < 0f) PitchVelocity = 0f;
-            EjectRider();
+            if (burnoutSmoke != null)
+            {
+                var em = burnoutSmoke.emission;
+                em.rateOverTime = 0f;
+            }
+
+            Quaternion headingRot = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 fwd = headingRot * Vector3.forward, right = headingRot * Vector3.right;
+            Vector3 vel = fwd * Speed + right * Slip + Vector3.up * Mathf.Max(0f, rb.linearVelocity.y);
+
+            // Поза моделі у світі зараз.
+            var visual = vehicles != null && CurrentVehicle >= 0 ? vehicles[CurrentVehicle].visual.transform : transform;
+            Vector3 visPos = visual.position;
+            Quaternion visRot = visual.rotation;
+
+            EjectRider(kind, vel);
+
+            // Переносимо позу моделі на корінь: модель стає рівно відносно кореня, а корінь — як була модель.
+            ResetPivots();
+            Vector3 localOffset = transform.InverseTransformPoint(visual.position); // зсув моделі в «рівному» стані
+            Quaternion newRot = visRot;
+            Vector3 newPos = visPos - newRot * localOffset;
+            rb.freezeRotation = false;
+            rb.rotation = newRot;
+            rb.position = newPos;
+            transform.SetPositionAndRotation(newPos, newRot);
+
+            if (body != null)
+            {
+                float len = profile.wheelbase + 2f * profile.wheelRadius;
+                body.size = new Vector3(0.4f, 0.9f, len);
+                body.center = new Vector3(0f, 0.45f, 0f);
+                body.sharedMaterial = crashMaterial;
+            }
+
+            rb.linearVelocity = vel;
+            Vector3 spin = kind switch
+            {
+                // Кут вілі продовжує крутитись: назад через заднє колесо або вперед через переднє.
+                CrashKind.LoopOut => -right * Mathf.Max(2.5f, PitchVelocity * Mathf.Deg2Rad),
+                CrashKind.OverTheBars => right * Mathf.Max(2.5f, -PitchVelocity * Mathf.Deg2Rad),
+                // Лягає на бік у бік заносу.
+                CrashKind.Lowside => -fwd * Mathf.Sign(Slip == 0f ? Lean : Slip) * 4f,
+                _ => right * UnityEngine.Random.Range(-2f, 2f) + fwd * UnityEngine.Random.Range(-3f, 3f),
+            };
+            rb.angularVelocity = spin;
             Crashed?.Invoke();
         }
 
-        void EjectRider()
+        void EjectRider(CrashKind kind, Vector3 bikeVel)
         {
             if (rider == null) return;
-            Vector3 vel = rb.linearVelocity;
+            Quaternion headingRot = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 fwd = headingRot * Vector3.forward, right = headingRot * Vector3.right;
             rider.SetParent(null, true);
-            var rrb = rider.gameObject.AddComponent<Rigidbody>();
-            rrb.mass = 70f;
-            var col = rider.gameObject.AddComponent<CapsuleCollider>();
-            col.height = 1.6f;
-            col.radius = 0.25f;
-            col.center = new Vector3(0f, 0.8f, 0f);
-            // Назад через заднє колесо або вперед через кермо.
-            Vector3 throwDir = crashedForward ? transform.forward * 3f : -transform.forward * 2f;
-            rrb.linearVelocity = vel * 0.8f + Vector3.up * 2.5f + throwDir;
-            rrb.angularVelocity = new Vector3(UnityEngine.Random.Range(-4f, 4f), 0f, UnityEngine.Random.Range(-4f, 4f));
-        }
-
-        public void Respawn()
-        {
-            State = BikeState.Riding;
-            Pitch = 0f;
-            PitchVelocity = 0f;
-            Speed = 0f;
-            Standing = profile.alwaysStanding;
-            roll = 0f;
-            yaw = spawnYaw;
-            popCooldownLeft = 0f;
-            Gear = 1;
-            shiftCutLeft = 0f;
-            input.ConsumePop();
-            ReattachRider();
-
-            rb.linearVelocity = Vector3.zero;
-            rb.position = spawnPosition;
-            rb.rotation = Quaternion.Euler(0f, spawnYaw, 0f);
-            transform.SetPositionAndRotation(spawnPosition, Quaternion.Euler(0f, spawnYaw, 0f));
-            Respawned?.Invoke();
+            Vector3 throwDir = kind switch
+            {
+                CrashKind.LoopOut => -fwd * 2f + Vector3.up * 2.5f,
+                CrashKind.OverTheBars => fwd * 3f + Vector3.up * 3f,
+                CrashKind.Lowside => right * Mathf.Sign(Slip == 0f ? Lean : Slip) * 1.5f + Vector3.up * 1f,
+                _ => fwd * 2.5f + Vector3.up * 3f,
+            };
+            Vector3 spin = right * UnityEngine.Random.Range(-5f, 5f) + fwd * UnityEngine.Random.Range(-3f, 3f);
+            if (ragdoll != null) ragdoll.Activate(bikeVel * 0.9f + throwDir, spin, body);
         }
 
         /// <summary>Повертає вершника на байк після падіння.</summary>
         void ReattachRider()
         {
+            if (ragdoll != null) ragdoll.Deactivate();
             if (rider == null || rider.parent == riderParent) return;
-            var col = rider.GetComponent<CapsuleCollider>();
-            if (col != null) Destroy(col);
-            var rrb = rider.GetComponent<Rigidbody>();
-            if (rrb != null) Destroy(rrb);
             rider.SetParent(riderParent, false);
             rider.localPosition = riderLocalPos;
             rider.localRotation = riderLocalRot;
         }
 
-        public void SetSpawn(Vector3 position, float yawDegrees)
-        {
-            spawnPosition = position;
-            spawnYaw = yawDegrees;
-        }
+        // ============================================================ Візуал
 
         void UpdateVisuals(float dt)
         {
+            var p = profile;
+            float rearOffset = 0f;
             if (pitchPivot != null)
             {
-                // Вілі крутиться навколо задньої осі (там стоїть pitchPivot), стопі — навколо передньої:
-                // зсуваємо опору так, щоб переднє колесо лишалося на місці.
-                var rot = Quaternion.Euler(-Pitch, 0f, 0f);
+                // Кут вілі + нахил дороги + присідання від газу.
+                float visualPitch = Pitch + terrainPitch + (Pitch >= 0f ? squat * 1.2f : 0f);
+                var rot = Quaternion.Euler(-visualPitch, 0f, 0f);
                 pitchPivot.localRotation = rot;
-                Vector3 toFront = new Vector3(0f, 0f, profile.wheelbase);
-                pitchPivot.localPosition = Pitch < 0f ? pitchPivotRestPos + toFront - rot * toFront : pitchPivotRestPos;
+
+                // Вілі крутиться навколо задньої осі; стопі — навколо передньої.
+                Vector3 toFront = new Vector3(0f, 0f, p.wheelbase);
+                Vector3 pos = Pitch < 0f ? pitchPivotRestPos + toFront - rot * toFront : pitchPivotRestPos;
+                pitchPivot.localPosition = pos;
             }
 
-            float targetRoll;
-            if (State == BikeState.Crashed)
-                targetRoll = 75f;
-            else
+            // Колеса тримаються землі, а рама з вершником гойдається на підвісці.
+            float y = transform.position.y;
+            rearOffset = Mathf.Clamp(groundRear - y, -0.06f, p.suspensionTravel);
+            float frontOffset = rearOffset; // нахил дороги вже враховано кутом рами
+            if (Pitch < 0f) frontOffset = Mathf.Clamp(groundFront - y, -0.06f, p.suspensionTravel);
+            if (Pitch > 0.01f) frontOffset = -0.06f;  // переднє в повітрі — вилка розтиснута
+            if (Pitch < -0.01f) rearOffset = -0.06f;  // заднє в повітрі
+            if (rearWheel != null) rearWheel.localPosition = rearWheelRest + Vector3.up * (rearOffset / modelScale);
+            if (frontWheel != null) frontWheel.localPosition = frontWheelRest + Vector3.up * (frontOffset / modelScale);
+
+            // Крен = нахил у повороті. У вілі байк ще трохи погойдується — вершник ловить баланс.
+            float wobble = 0f;
+            if (InWheelie)
             {
-                // Крен у поворот: сильніший на швидкості, менший у вілі.
-                float speed01 = Mathf.Clamp01(Speed / profile.MaxSpeed);
-                targetRoll = -input.Steer * 30f * Mathf.Sqrt(speed01) * (InWheelie ? 0.5f : 1f);
+                wobblePhase += dt * (6f + Speed * 0.3f);
+                float nervous = Mathf.Clamp01(Mathf.Abs(Pitch - p.balancePoint) / 30f) + 0.3f;
+                wobble = (Mathf.Sin(wobblePhase) * 2.5f + Mathf.Sin(wobblePhase * 2.7f) * 1.2f) * nervous;
             }
-            roll = Mathf.Lerp(roll, targetRoll, 1f - Mathf.Exp(-6f * dt));
+            float slide = Mathf.Clamp(Slip * 4f, -15f, 15f);
+            float targetRoll = -(Lean + wobble) + slide;
+            roll = Mathf.Lerp(roll, targetRoll, 1f - Mathf.Exp(-12f * dt));
             if (rollPivot != null) rollPivot.localRotation = Quaternion.Euler(0f, 0f, roll);
 
-            float spin = Speed / Mathf.Max(0.05f, profile.wheelRadius) * Mathf.Rad2Deg * dt;
+            float spin = Speed / Mathf.Max(0.05f, p.wheelRadius) * Mathf.Rad2Deg * dt;
             rearWheelAngle += InBurnout ? 1800f * dt : spin;
-            if (burnoutSmoke != null)
-            {
-                var emission = burnoutSmoke.emission;
-                emission.rateOverTime = InBurnout ? 70f * input.Throttle : 0f;
-            }
             frontWheelAngle += Pitch > 1f ? spin * 0.97f : spin;
             if (rearWheel != null) rearWheel.localRotation = Quaternion.Euler(rearWheelAngle, 0f, 0f);
             if (frontWheel != null) frontWheel.localRotation = Quaternion.Euler(frontWheelAngle, 0f, 0f);
 
-            if (riderBody != null && State == BikeState.Riding)
+            if (burnoutSmoke != null)
             {
-                // Під час ривка вершник різко відкидається назад.
+                var emission = burnoutSmoke.emission;
+                float smoke = InBurnout ? 70f * input.Throttle : Skidding ? 25f * Mathf.Clamp01(Mathf.Abs(Slip) / 4f) : 0f;
+                emission.rateOverTime = smoke;
+            }
+
+            if (riderBody != null)
+            {
+                // Під час ривка вершник різко відкидається назад; на підвісці — трохи пружинить.
                 popKick = Mathf.MoveTowards(popKick, 0f, 4f * dt);
                 Vector3 target = riderBodyRestPos
-                                 + new Vector3(0f, Standing && !profile.alwaysStanding ? 0.25f : 0f, -popKick * 0.25f);
+                                 + new Vector3(0f, Standing && !p.alwaysStanding ? 0.25f : 0f, -popKick * 0.25f);
                 riderBody.localPosition = Vector3.Lerp(riderBody.localPosition, target, 1f - Mathf.Exp(-10f * dt));
             }
+        }
+
+        void UpdateCrashVisuals(float dt)
+        {
+            float spin = Speed / Mathf.Max(0.05f, profile.wheelRadius) * Mathf.Rad2Deg * dt;
+            Speed = Mathf.MoveTowards(Speed, 0f, 6f * dt);
+            rearWheelAngle += spin;
+            frontWheelAngle += spin;
+            if (rearWheel != null) rearWheel.localRotation = Quaternion.Euler(rearWheelAngle, 0f, 0f);
+            if (frontWheel != null) frontWheel.localRotation = Quaternion.Euler(frontWheelAngle, 0f, 0f);
         }
     }
 }
