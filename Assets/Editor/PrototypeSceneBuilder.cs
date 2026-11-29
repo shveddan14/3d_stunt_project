@@ -32,7 +32,8 @@ namespace Stunt.EditorTools
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
-            SetupLight();
+            SetupRenderQuality();
+            SetupSkyAndSun();
             BuildParkingLot();
             var traffic = BuildCity();
             var bike = BuildBike(scooter, pitBike, electro, new Vector3(-50f, 0f, 0f), 90f);
@@ -57,11 +58,7 @@ namespace Stunt.EditorTools
             menu.spawns = spawns;
             menu.followCam = cam;
 
-            // Легкий серпанок: місто вдалині не обрізається різко.
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = 0.0025f;
-            RenderSettings.fogColor = new Color(0.7f, 0.76f, 0.84f);
+            SetupPostProcessing(cam.GetComponent<Camera>());
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
@@ -214,8 +211,10 @@ namespace Stunt.EditorTools
 
             var ground = Cube("Asphalt", root, new Vector3(0f, -0.5f, 0f), new Vector3(sizeX, 1f, sizeZ), asphalt, true);
             ground.isStatic = true;
+            Tile(ground, 4f);
             var lawn = Cube("Grass", root, new Vector3(0f, -0.52f, 150f), new Vector3(1000f, 1f, 1000f), grass, true);
             lawn.isStatic = true;
+            Tile(lawn, 5f);
 
             // Бордюри по периметру.
             float h = 0.16f, t = 0.35f;
@@ -432,16 +431,16 @@ namespace Stunt.EditorTools
             // Вершник сидить.
             var rider = Empty("Rider", model, Vector3.zero);
             var body = Empty("RiderBody", rider, Vector3.zero);
-            Bar("Thigh_L", body, new Vector3(-0.15f, 1.0f, -0.25f), new Vector3(-0.17f, 0.85f, 0.15f), 0.15f, pants);
-            Bar("Thigh_R", body, new Vector3(0.15f, 1.0f, -0.25f), new Vector3(0.17f, 0.85f, 0.15f), 0.15f, pants);
-            Bar("Shin_L", body, new Vector3(-0.17f, 0.85f, 0.15f), new Vector3(-0.18f, 0.42f, -0.02f), 0.13f, pants);
-            Bar("Shin_R", body, new Vector3(0.17f, 0.85f, 0.15f), new Vector3(0.18f, 0.42f, -0.02f), 0.13f, pants);
-            Cube("Torso", body, new Vector3(0f, 1.3f, -0.17f), new Vector3(0.42f, 0.58f, 0.25f), jacket, false,
+            Limb("Thigh_L", body, new Vector3(-0.15f, 1.0f, -0.25f), new Vector3(-0.17f, 0.85f, 0.15f), 0.15f, pants);
+            Limb("Thigh_R", body, new Vector3(0.15f, 1.0f, -0.25f), new Vector3(0.17f, 0.85f, 0.15f), 0.15f, pants);
+            Limb("Shin_L", body, new Vector3(-0.17f, 0.85f, 0.15f), new Vector3(-0.18f, 0.42f, -0.02f), 0.13f, pants);
+            Limb("Shin_R", body, new Vector3(0.17f, 0.85f, 0.15f), new Vector3(0.18f, 0.42f, -0.02f), 0.13f, pants);
+            Primitive(PrimitiveType.Capsule, "Torso", body, new Vector3(0f, 1.3f, -0.17f), new Vector3(0.42f, 0.32f, 0.26f), jacket, false,
                 Quaternion.Euler(22f, 0f, 0f));
             Vector3 shoulder = new Vector3(0.21f, 1.52f, -0.06f);
             Vector3 grip = forkTop + new Vector3(0.3f, 0.04f, -0.02f);
-            Bar("Arm_L", body, Mirror(shoulder), Mirror(grip), 0.1f, jacket);
-            Bar("Arm_R", body, shoulder, grip, 0.1f, jacket);
+            Limb("Arm_L", body, Mirror(shoulder), Mirror(grip), 0.1f, jacket);
+            Limb("Arm_R", body, shoulder, grip, 0.1f, jacket);
             Primitive(PrimitiveType.Sphere, "Helmet", body, new Vector3(0f, 1.78f, -0.02f), Vector3.one * 0.3f, helmet, false);
             Cube("Visor", body, new Vector3(0f, 1.77f, 0.12f), new Vector3(0.22f, 0.09f, 0.04f), bikeDark, false);
 
@@ -476,14 +475,14 @@ namespace Stunt.EditorTools
             var rider = Empty("Rider", model, Vector3.zero);
             var body = Empty("RiderBody", rider, Vector3.zero);
             float deck = R + 0.08f;
-            Bar("Leg_L", body, new Vector3(-0.09f, deck, -0.15f), new Vector3(-0.11f, 0.98f, -0.12f), 0.14f, pants);
-            Bar("Leg_R", body, new Vector3(0.09f, deck, 0.05f), new Vector3(0.11f, 0.98f, -0.08f), 0.14f, pants);
-            Cube("Torso", body, new Vector3(0f, 1.27f, -0.06f), new Vector3(0.42f, 0.58f, 0.25f), jacket, false,
+            Limb("Leg_L", body, new Vector3(-0.09f, deck, -0.15f), new Vector3(-0.11f, 0.98f, -0.12f), 0.14f, pants);
+            Limb("Leg_R", body, new Vector3(0.09f, deck, 0.05f), new Vector3(0.11f, 0.98f, -0.08f), 0.14f, pants);
+            Primitive(PrimitiveType.Capsule, "Torso", body, new Vector3(0f, 1.27f, -0.06f), new Vector3(0.42f, 0.32f, 0.26f), jacket, false,
                 Quaternion.Euler(12f, 0f, 0f));
             Vector3 shoulder = new Vector3(0.21f, 1.5f, 0.0f);
             Vector3 grip = barTop + new Vector3(0.24f, 0f, 0f);
-            Bar("Arm_L", body, Mirror(shoulder), Mirror(grip), 0.1f, jacket);
-            Bar("Arm_R", body, shoulder, grip, 0.1f, jacket);
+            Limb("Arm_L", body, Mirror(shoulder), Mirror(grip), 0.1f, jacket);
+            Limb("Arm_R", body, shoulder, grip, 0.1f, jacket);
             Primitive(PrimitiveType.Sphere, "Helmet", body, new Vector3(0f, 1.75f, 0.04f), Vector3.one * 0.3f, helmet, false);
             Cube("Visor", body, new Vector3(0f, 1.74f, 0.18f), new Vector3(0.22f, 0.09f, 0.04f), bikeDark, false);
 
@@ -651,6 +650,15 @@ namespace Stunt.EditorTools
             Vector3 d = to - from;
             return Cube(name, parent, (from + to) * 0.5f, new Vector3(thickness, thickness, d.magnitude), m, false,
                 Quaternion.LookRotation(d.normalized, Vector3.up));
+        }
+
+        /// <summary>Округла кінцівка (капсула) між двома точками — для вершника.</summary>
+        static GameObject Limb(string name, Transform parent, Vector3 from, Vector3 to, float thickness, Material m)
+        {
+            Vector3 d = to - from;
+            return Primitive(PrimitiveType.Capsule, name, parent, (from + to) * 0.5f,
+                new Vector3(thickness, (d.magnitude + thickness * 0.7f) * 0.5f, thickness), m, false,
+                Quaternion.FromToRotation(Vector3.up, d.normalized));
         }
 
         static void EnsureFolder(string path)

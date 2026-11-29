@@ -20,6 +20,7 @@ namespace Stunt.EditorTools
         static TrafficSystem BuildCity()
         {
             CreateCityMaterials();
+            TexturizeSurfaces(asphalt, sidewalk, grass);
             var root = new GameObject("City").transform;
 
             var sysGo = new GameObject("TrafficSystem");
@@ -41,12 +42,14 @@ namespace Stunt.EditorTools
             var ground = Cube("CityAsphalt", root, new Vector3(center.x, -0.5f, center.z),
                 new Vector3(extent, 1f, extent), asphalt, true);
             ground.isStatic = true;
+            Tile(ground, 4f);
 
             // Дорога від парковки (північний край z = 50) до південної вулиці міста.
             float connLen = min.z - W * 0.5f - 50f;
             var conn = Cube("ConnectorRoad", root, new Vector3(0f, -0.5f, 50f + connLen * 0.5f),
                 new Vector3(W, 1f, connLen + 1f), asphalt, true);
             conn.isStatic = true;
+            Tile(conn, 4f);
             for (float z = 53f; z < 50f + connLen - 2f; z += 6f)
                 StaticCube("Dash", root, new Vector3(0f, 0.006f, z + 1.5f), new Vector3(0.15f, 0.01f, 3f), roadMark);
 
@@ -164,7 +167,8 @@ namespace Stunt.EditorTools
             Transform Limb(string name, Vector3 pivot, Vector3 size, Material m)
             {
                 var t = Empty(name, body, pivot);
-                Cube("Mesh", t, new Vector3(0f, -size.y * 0.5f, 0f), size, m, false);
+                Primitive(PrimitiveType.Capsule, "Mesh", t, new Vector3(0f, -size.y * 0.5f, 0f),
+                    new Vector3(size.x, size.y * 0.5f + size.x * 0.25f, size.z), m, false);
                 return t;
             }
 
@@ -173,7 +177,7 @@ namespace Stunt.EditorTools
             Cube("Shoe_L", legL, new Vector3(0f, -0.88f, 0.05f), new Vector3(0.15f, 0.08f, 0.26f), carDark, false);
             Cube("Shoe_R", legR, new Vector3(0f, -0.88f, 0.05f), new Vector3(0.15f, 0.08f, 0.26f), carDark, false);
             Cube("Hips", body, new Vector3(0f, 0.96f, 0f), new Vector3(0.38f, 0.16f, 0.2f), pants, false);
-            Cube("Torso", body, new Vector3(0f, 1.27f, 0f), new Vector3(0.42f, 0.5f, 0.23f), shirt, false);
+            Primitive(PrimitiveType.Capsule, "Torso", body, new Vector3(0f, 1.27f, 0f), new Vector3(0.42f, 0.29f, 0.24f), shirt, false);
             var armL = Limb("Arm_L", new Vector3(-0.27f, 1.49f, 0f), new Vector3(0.11f, 0.62f, 0.13f), shirt);
             var armR = Limb("Arm_R", new Vector3(0.27f, 1.49f, 0f), new Vector3(0.11f, 0.62f, 0.13f), shirt);
             Cube("Hand", armL, new Vector3(0f, -0.66f, 0f), new Vector3(0.09f, 0.1f, 0.1f), skin, false);
@@ -214,7 +218,8 @@ namespace Stunt.EditorTools
             block.localPosition = c;
 
             // Тротуарна плита з бордюром 15 см.
-            StaticCube("Sidewalk", block, new Vector3(0f, 0.075f, 0f), new Vector3(size, 0.15f, size), sidewalk, true);
+            var slab = StaticCube("Sidewalk", block, new Vector3(0f, 0.075f, 0f), new Vector3(size, 0.15f, size), sidewalk, true);
+            Tile(slab, 3f);
 
             // 2 × 2 ділянки; одна з кількох — сквер.
             float inner = size - 8f;
@@ -245,7 +250,7 @@ namespace Stunt.EditorTools
 
         static void BuildPark(Transform block, Vector3 lc, float lot, System.Random rng)
         {
-            StaticCube("Lawn", block, lc + new Vector3(0f, 0.16f, 0f), new Vector3(lot, 0.03f, lot), grass);
+            Tile(StaticCube("Lawn", block, lc + new Vector3(0f, 0.16f, 0f), new Vector3(lot, 0.03f, lot), grass), 5f);
             for (int k = 0; k < 5; k++)
             {
                 Vector3 p = lc + new Vector3(((float)rng.NextDouble() - 0.5f) * lot * 0.8f, 0f, ((float)rng.NextDouble() - 0.5f) * lot * 0.8f);
