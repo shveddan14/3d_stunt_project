@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
@@ -158,6 +159,38 @@ namespace Stunt.EditorTools
 
         // ------------------------------------------------------------ Пішохід
 
+        static readonly string[] PersonPartNames = { "Body", "Leg_L", "Leg_R", "Arm_L", "Arm_R" };
+
+        class PersonVariant
+        {
+            public Mesh[] meshes = new Mesh[5];
+            public Material[][] mats = new Material[5][];
+            public Vector3[] pivots = new Vector3[5];
+        }
+
+        static PersonVariant[] personVariants;
+
+        /// <summary>Кілька статур/зачісок (спільні сітки); кольори одягу кожному пішоходу свої.</summary>
+        static void EnsurePersonVariants()
+        {
+            if (personVariants != null && personVariants[0].meshes[0] != null) return;
+            personVariants = new PersonVariant[4];
+            for (int v = 0; v < 4; v++)
+            {
+                var tmp = new GameObject("PersonTemplate");
+                var (l, r, a, b) = BuildPerson(tmp.transform, shirts[0], trousers[0], skins[0], hairs[0], carDark, v >= 2, v == 3);
+                var pv = personVariants[v] = new PersonVariant();
+                var ts = new[] { tmp.transform, l, r, a, b };
+                for (int i = 0; i < 5; i++)
+                {
+                    pv.meshes[i] = SaveMesh(ts[i].GetComponent<MeshFilter>().sharedMesh, $"Person{v}_{PersonPartNames[i]}");
+                    pv.mats[i] = ts[i].GetComponent<MeshRenderer>().sharedMaterials;
+                    pv.pivots[i] = ts[i].localPosition;
+                }
+                Object.DestroyImmediate(tmp);
+            }
+        }
+
         static void BuildPedestrian(Transform parent, int bi, int bj, int sx, int sz, float progress, System.Random rng)
         {
             var go = new GameObject("Pedestrian");
@@ -166,32 +199,29 @@ namespace Stunt.EditorTools
             var body = Empty("Body", go.transform, Vector3.zero);
             body.localScale = Vector3.one * h;
 
+            EnsurePersonVariants();
+            var pv = personVariants[rng.Next(personVariants.Length)];
             var shirt = shirts[rng.Next(shirts.Length)];
-            var pants = trousers[rng.Next(trousers.Length)];
+            var pantsM = trousers[rng.Next(trousers.Length)];
             var skin = skins[rng.Next(skins.Length)];
-
-            Transform Limb(string name, Vector3 pivot, Vector3 size, Material m)
+            var hair = hairs[rng.Next(hairs.Length)];
+            Material Map(Material m) => m == shirts[0] ? shirt : m == trousers[0] ? pantsM : m == skins[0] ? skin : m == hairs[0] ? hair : m;
+            var parts = new Transform[5];
+            var renderers = new List<Renderer>();
+            for (int i = 0; i < 5; i++)
             {
-                var t = Empty(name, body, pivot);
-                Primitive(PrimitiveType.Capsule, "Mesh", t, new Vector3(0f, -size.y * 0.5f, 0f),
-                    new Vector3(size.x, size.y * 0.5f + size.x * 0.25f, size.z), m, false);
-                return t;
+                var t = i == 0 ? body : Empty(PersonPartNames[i], body, pv.pivots[i]);
+                t.gameObject.AddComponent<MeshFilter>().sharedMesh = pv.meshes[i];
+                var mr = t.gameObject.AddComponent<MeshRenderer>();
+                var mats = new Material[pv.mats[i].Length];
+                for (int k = 0; k < mats.Length; k++) mats[k] = Map(pv.mats[i][k]);
+                mr.sharedMaterials = mats;
+                renderers.Add(mr);
+                parts[i] = t;
             }
-
-            var legL = Limb("Leg_L", new Vector3(-0.1f, 0.92f, 0f), new Vector3(0.15f, 0.88f, 0.17f), pants);
-            var legR = Limb("Leg_R", new Vector3(0.1f, 0.92f, 0f), new Vector3(0.15f, 0.88f, 0.17f), pants);
-            Cube("Shoe_L", legL, new Vector3(0f, -0.88f, 0.05f), new Vector3(0.15f, 0.08f, 0.26f), carDark, false);
-            Cube("Shoe_R", legR, new Vector3(0f, -0.88f, 0.05f), new Vector3(0.15f, 0.08f, 0.26f), carDark, false);
-            Cube("Hips", body, new Vector3(0f, 0.96f, 0f), new Vector3(0.38f, 0.16f, 0.2f), pants, false);
-            Primitive(PrimitiveType.Capsule, "Torso", body, new Vector3(0f, 1.27f, 0f), new Vector3(0.42f, 0.29f, 0.24f), shirt, false);
-            var armL = Limb("Arm_L", new Vector3(-0.27f, 1.49f, 0f), new Vector3(0.11f, 0.62f, 0.13f), shirt);
-            var armR = Limb("Arm_R", new Vector3(0.27f, 1.49f, 0f), new Vector3(0.11f, 0.62f, 0.13f), shirt);
-            Cube("Hand", armL, new Vector3(0f, -0.66f, 0f), new Vector3(0.09f, 0.1f, 0.1f), skin, false);
-            Cube("Hand", armR, new Vector3(0f, -0.66f, 0f), new Vector3(0.09f, 0.1f, 0.1f), skin, false);
-            Cube("Neck", body, new Vector3(0f, 1.56f, 0f), new Vector3(0.1f, 0.08f, 0.1f), skin, false);
-            Primitive(PrimitiveType.Sphere, "Head", body, new Vector3(0f, 1.7f, 0f), new Vector3(0.22f, 0.25f, 0.23f), skin, false);
-            Primitive(PrimitiveType.Sphere, "Hair", body, new Vector3(0f, 1.75f, -0.015f), new Vector3(0.235f, 0.2f, 0.24f),
-                hairs[rng.Next(hairs.Length)], false);
+            var legL = parts[1]; var legR = parts[2]; var armL = parts[3]; var armR = parts[4];
+            var lod = go.AddComponent<LODGroup>();
+            lod.SetLODs(new[] { new LOD(0.02f, renderers.ToArray()) });
 
             var cap = go.AddComponent<CapsuleCollider>();
             cap.isTrigger = true;
@@ -274,14 +304,8 @@ namespace Stunt.EditorTools
             PlaceProp(bench, block, bc + new Vector3(lot * 0.25f, 0.18f, lot * 0.5f - 1.2f), 0f);
             for (int k = 0; k < 5; k++)
             {
-                Vector3 p = lc + new Vector3(((float)rng.NextDouble() - 0.5f) * lot * 0.8f, 0f, ((float)rng.NextDouble() - 0.5f) * lot * 0.8f);
-                float s = 0.8f + (float)rng.NextDouble() * 0.6f;
-                var t = Primitive(PrimitiveType.Cylinder, "Trunk", block, p + new Vector3(0f, 0.15f + 1.5f * s, 0f),
-                    new Vector3(0.3f * s, 1.5f * s, 0.3f * s), trunk, true);
-                t.isStatic = true;
-                var crown = Primitive(PrimitiveType.Sphere, "Crown", block, p + new Vector3(0f, 0.15f + 3.8f * s, 0f),
-                    Vector3.one * 3.2f * s, leaves, false);
-                crown.isStatic = true;
+                Vector3 p = lc + new Vector3(((float)rng.NextDouble() - 0.5f) * lot * 0.8f, 0.16f, ((float)rng.NextDouble() - 0.5f) * lot * 0.8f);
+                PlaceTree(block, block.position + p, rng);
             }
         }
 
@@ -371,6 +395,11 @@ namespace Stunt.EditorTools
             car.wheels = wheels;
             car.length = carLength;
             car.wheelRadius = r;
+
+            // Оптимізація: нерухомі частини машини — одна сітка, кожне колесо — одна сітка; далеко — не малюється.
+            SceneOptimizer.CombineDynamic(go.transform, t => t.name == "Wheel");
+            var carLod = go.AddComponent<LODGroup>();
+            carLod.SetLODs(new[] { new LOD(0.012f, go.GetComponentsInChildren<Renderer>()) });
         }
 
         // ------------------------------------------------------------ Матеріали

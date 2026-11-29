@@ -118,6 +118,10 @@ namespace Stunt
         static Vector3 AnchorTowards(Transform part, Vector3 parentWorld)
         {
             Vector3 local = part.InverseTransformPoint(parentWorld);
+            // Детальна модель: суглоб — у точці її сітки, найближчій до батька.
+            var mf = part.GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null && part.localScale == Vector3.one)
+                return mf.sharedMesh.bounds.ClosestPoint(local);
             if (part.name == "Helmet") return new Vector3(0f, -0.5f, 0f);
             // Бруски витягнуті вздовж локальної Z: суглоб на тому кінці, що ближче до батька.
             return new Vector3(0f, 0f, local.z >= 0f ? 0.5f : -0.5f);

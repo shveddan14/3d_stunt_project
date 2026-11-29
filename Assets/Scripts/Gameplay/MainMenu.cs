@@ -418,6 +418,17 @@ namespace Stunt
             v = Slider(x, ref y, s, "Звук мотора", GameSettings.EngineVolume, 2);
             if (!Mathf.Approximately(v, GameSettings.EngineVolume)) GameSettings.EngineVolume = v;
 
+            GUI.Label(new Rect(x + 4 * s, y, 500 * s, 36 * s), "Якість графіки", header);
+            y += 46 * s;
+            float qx = x;
+            for (int qi = 0; qi < GameSettings.QualityNames.Length; qi++)
+            {
+                float qw = UiKit.PillWidth(GameSettings.QualityNames[qi], pillText, s);
+                if (UiKit.Pill(new Rect(qx, y, qw, 50 * s), GameSettings.QualityNames[qi], pillText, GameSettings.Quality == qi)) GameSettings.Quality = qi;
+                qx += qw + 14 * s;
+            }
+            y += 80 * s;
+
             GUI.Label(new Rect(x + 4 * s, y, 500 * s, 36 * s), "Підказки керування в грі", header);
             y += 46 * s;
             bool hints = GameSettings.Hints;

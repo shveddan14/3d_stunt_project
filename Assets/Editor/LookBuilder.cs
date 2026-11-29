@@ -23,7 +23,7 @@ namespace Stunt.EditorTools
             var rp = GraphicsSettings.defaultRenderPipeline as UniversalRenderPipelineAsset;
             if (rp == null) return;
             rp.msaaSampleCount = 4;
-            rp.shadowDistance = 130f;
+            rp.shadowDistance = 90f;
             rp.shadowCascadeCount = 4;
             var so = new SerializedObject(rp);
             Set(so, "m_MainLightShadowmapResolution", 4096);
@@ -286,7 +286,7 @@ namespace Stunt.EditorTools
                 var hh = new float[w * h];
                 for (int k = 0; k < hh.Length; k++) hh[k] = big[k] * 0.5f + fine[k] * 0.5f;
                 return hh;
-            }, (x, y, hc) => new Color(0.16f + hc * 0.16f, 0.3f + hc * 0.22f, 0.1f + hc * 0.08f), 2.5f);
+            }, (x, y, hc) => new Color(0.14f + hc * 0.13f, 0.21f + hc * 0.15f, 0.08f + hc * 0.06f), 2.5f);
         }
 
         /// <summary>Безшовний фрактальний шум 0..1 (size × size), найгрубіша сітка — cells клітинок.</summary>

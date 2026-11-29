@@ -22,23 +22,29 @@ namespace Stunt
         {
             foreach (var r in GetComponentsInChildren<Renderer>(true))
             {
-                var src = r.sharedMaterial;
-                if (src == null) continue;
-                string n = src.name;
-                bool isPaint = System.Array.IndexOf(PaintMaterials, n) >= 0;
-                bool isHelmet = n == "Helmet";
-                bool isJacket = n == "RiderJacket";
-                if (!isPaint && !isHelmet && !isJacket) continue;
-
-                if (!copies.TryGetValue(src, out var copy))
+                var mats = r.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
                 {
-                    copy = new Material(src) { name = n + " (колір)" };
-                    copies[src] = copy;
-                    if (isPaint) paint.Add((copy, src.GetColor(BaseColor)));
-                    else if (isHelmet) helmet.Add(copy);
-                    else jacket.Add(copy);
+                    var src = mats[i];
+                    if (src == null) continue;
+                    string n = src.name;
+                    bool isPaint = System.Array.IndexOf(PaintMaterials, n) >= 0;
+                    bool isHelmet = n == "Helmet";
+                    bool isJacket = n == "RiderJacket";
+                    if (!isPaint && !isHelmet && !isJacket) continue;
+                    if (!copies.TryGetValue(src, out var copy))
+                    {
+                        copy = new Material(src) { name = n + " (колір)" };
+                        copies[src] = copy;
+                        if (isPaint) paint.Add((copy, src.GetColor(BaseColor)));
+                        else if (isHelmet) helmet.Add(copy);
+                        else jacket.Add(copy);
+                    }
+                    mats[i] = copy;
+                    changed = true;
                 }
-                r.sharedMaterial = copy;
+                if (changed) r.sharedMaterials = mats;
             }
             Apply();
         }

@@ -100,6 +100,7 @@ GameObject:
   m_Component:
   - component: {fileID: 6239496755159203187}
   - component: {fileID: 1794565482149385608}
+  - component: {fileID: 3040262577301711225}
   m_Layer: 0
   m_Name: UtilityBox
   m_TagString: Untagged
@@ -144,3 +145,22 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.52000016, y: 1.1203336, z: 0.43200016}
   m_Center: {x: 0, y: 0.5601668, z: 0.0059999335}
+--- !u!205 &3040262577301711225
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8925826948158276170}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0, y: 0.5601669, z: 0.0059999377}
+  m_Size: 1.1203338
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.04
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 81337725498402271}
+  m_Enabled: 1

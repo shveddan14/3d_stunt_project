@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 7259918846364189507}
   - component: {fileID: 858163631169326509}
+  - component: {fileID: 9090523837060826955}
   m_Layer: 0
   m_Name: Bench
   m_TagString: Untagged
@@ -54,6 +55,33 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 2.4521909, y: 0.86691415, z: 0.67039406}
   m_Center: {x: -0.02609539, y: 0.43345705, z: -0.03519699}
+--- !u!205 &9090523837060826955
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 291045861443111548}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: -0.02609545, y: 0.43345708, z: -0.03519699}
+  m_Size: 2.4521909
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.05
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 1965256543013685685}
+    - renderer: {fileID: 633692592035236734}
+    - renderer: {fileID: 900466237957256306}
+    - renderer: {fileID: 1110511018618720003}
+    - renderer: {fileID: 1227895332467687715}
+    - renderer: {fileID: 8486845636329716208}
+    - renderer: {fileID: 1899630082668095889}
+    - renderer: {fileID: 7088210047978502542}
+    - renderer: {fileID: 2527038095407251580}
+  m_Enabled: 1
 --- !u!1 &380780573821594177
 GameObject:
   m_ObjectHideFlags: 0

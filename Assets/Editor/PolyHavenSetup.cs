@@ -83,19 +83,21 @@ namespace Stunt.EditorTools
         public static void BuildPrefabs()
         {
             EnsureFolder(PrefabDir);
-            MakePrefab("Hydrant", "fire_hydrant", t => !t.name.Contains("aged"), new Vector3(-0.30f, 0f, 0f), box: true);
-            MakePrefab("RoadBarrier", "concrete_road_barrier_02", t => t.name.EndsWith("LOD0"), Vector3.zero, box: true);
+            // cull — частка висоти екрана, нижче якої предмет не малюється (далеко = не видно, а трикутників тисячі).
+            MakePrefab("Hydrant", "fire_hydrant", t => !t.name.Contains("aged"), new Vector3(-0.30f, 0f, 0f), box: true, cull: 0.035f);
+            MakePrefab("RoadBarrier", "concrete_road_barrier_02", t => true, Vector3.zero, box: true, cull: 0.02f, lodChain: true);
             MakePrefab("Bench", "modular_street_seating",
                 t => !t.name.StartsWith("connector") && t.name != "seat_bench" && t.name != "suspended_support_02" && t.name != "arm_rest_02",
-                new Vector3(-1.16f, 0f, 0f), box: true);
-            MakePrefab("UtilityBox", "utility_box_01", t => true, Vector3.zero, box: true);
-            MakePrefab("Manhole", "water_manhole_cover", t => true, Vector3.zero, box: false);
-            MakePrefab("LampHead", "street_lamp_02", t => true, Vector3.zero, box: false);
+                new Vector3(-1.16f, 0f, 0f), box: true, cull: 0.05f);
+            MakePrefab("UtilityBox", "utility_box_01", t => true, Vector3.zero, box: true, cull: 0.04f);
+            MakePrefab("Manhole", "water_manhole_cover", t => true, Vector3.zero, box: false, cull: 0.04f, shadows: false);
+            MakePrefab("LampHead", "street_lamp_02", t => true, Vector3.zero, box: false, cull: 0.012f, proxyBelow: 0.06f);
         }
 
         public static GameObject Prefab(string name) => AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/{name}.prefab");
 
-        static void MakePrefab(string name, string model, System.Func<Transform, bool> keep, Vector3 offset, bool box)
+        static void MakePrefab(string name, string model, System.Func<Transform, bool> keep, Vector3 offset, bool box,
+            float cull = 0.03f, bool lodChain = false, float proxyBelow = 0f, bool shadows = true)
         {
             var src = AssetDatabase.LoadAssetAtPath<GameObject>($"{Root}/Models/{model}/{model}_1k.fbx");
             if (src == null) return;
@@ -117,6 +119,43 @@ namespace Stunt.EditorTools
                 c.center = b.center - root.transform.position;
                 c.size = b.size;
             }
+            foreach (var r in root.GetComponentsInChildren<Renderer>())
+                r.shadowCastingMode = shadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            // Рівні деталізації: зблизька — повна модель, далі — спрощена або нічого.
+            var lod = root.AddComponent<LODGroup>();
+            var all = root.GetComponentsInChildren<Renderer>();
+            if (lodChain)
+            {
+                // У моделі вже є LOD0..LOD4.
+                var levels = new List<LOD>();
+                float[] h = { 0.25f, 0.12f, 0.06f, 0.035f, cull };
+                for (int i = 0; i < 5; i++)
+                {
+                    var rs = all.Where(r => r.name.EndsWith("LOD" + i)).ToArray();
+                    if (rs.Length > 0) levels.Add(new LOD(h[i], rs));
+                }
+                lod.SetLODs(levels.ToArray());
+            }
+            else if (proxyBelow > 0f)
+            {
+                // Далеко — простий брусок з тим самим матеріалом.
+                var b = all[0].bounds;
+                foreach (var r in all) b.Encapsulate(r.bounds);
+                var proxy = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                proxy.name = "Proxy";
+                Object.DestroyImmediate(proxy.GetComponent<Collider>());
+                proxy.transform.SetParent(root.transform, false);
+                proxy.transform.position = b.center;
+                proxy.transform.localScale = new Vector3(b.size.x * 0.4f, b.size.y * 0.5f, b.size.z * 0.8f);
+                var pr = proxy.GetComponent<Renderer>();
+                pr.sharedMaterial = all[0].sharedMaterial;
+                pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                lod.SetLODs(new[] { new LOD(proxyBelow, all), new LOD(cull, new[] { pr }) });
+            }
+            else lod.SetLODs(new[] { new LOD(cull, all) });
+            lod.RecalculateBounds();
+
             foreach (var t in root.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = true;
             PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabDir}/{name}.prefab");
             Object.DestroyImmediate(root);

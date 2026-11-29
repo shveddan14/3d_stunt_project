@@ -59,6 +59,7 @@ namespace Stunt
         Quaternion getUpFromRot;
 
         float phase, moveSpeed;
+        Renderer visual;
         float y;
 
         static readonly List<Option> options = new List<Option>(4);
@@ -76,6 +77,7 @@ namespace Stunt
                 return;
             }
             sys.pedestrians.Add(this);
+            visual = GetComponentInChildren<Renderer>();
 
             bi = startBi;
             bj = startBj;
@@ -221,7 +223,8 @@ namespace Stunt
                 rot = Quaternion.RotateTowards(rot, Quaternion.LookRotation(face), 360f * dt);
             transform.SetPositionAndRotation(target, rot);
 
-            Animate(dt, moveSpeed);
+            // Анімацію рахуємо лише для видимих (оптимізація).
+            if (visual == null || visual.isVisible) Animate(dt, moveSpeed);
         }
 
         void Animate(float dt, float speed)
