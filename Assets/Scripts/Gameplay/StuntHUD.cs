@@ -22,8 +22,8 @@ namespace Stunt
 
         static readonly Color Green = new Color(0.25f, 0.85f, 0.35f);
         static readonly Color Yellow = new Color(0.95f, 0.8f, 0.2f);
-        static readonly Color Red = new Color(0.9f, 0.25f, 0.2f);
-        static readonly Color Back = new Color(0f, 0f, 0f, 0.45f);
+        static readonly Color Red = new Color(0.96f, 0.22f, 0.17f);
+        static readonly Color Back = new Color(0.05f, 0.05f, 0.06f, 0.62f);
 
         void OnEnable()
         {
@@ -51,15 +51,21 @@ namespace Stunt
         void Update()
         {
             var kb = UnityEngine.InputSystem.Keyboard.current;
-            if (kb != null && kb.hKey.wasPressedThisFrame) showControls = !showControls;
+            if (kb != null && kb.hKey.wasPressedThisFrame)
+            {
+                GameSettings.Hints = !GameSettings.Hints;
+                GameSettings.Save();
+            }
+            showControls = GameSettings.Hints;
         }
 
         void BuildStyles(float s)
         {
             lastScale = s;
-            big = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(34 * s), fontStyle = FontStyle.Bold };
-            normal = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(20 * s) };
-            small = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(15 * s) };
+            // Той самий стиль, що й у меню: масивний шрифт для чисел і повідомлень.
+            big = new GUIStyle(GUI.skin.label) { font = UiKit.Heavy, fontSize = Mathf.RoundToInt(32 * s) };
+            normal = new GUIStyle(GUI.skin.label) { font = UiKit.Body, fontSize = Mathf.RoundToInt(20 * s), fontStyle = FontStyle.Bold };
+            small = new GUIStyle(GUI.skin.label) { font = UiKit.Body, fontSize = Mathf.RoundToInt(15 * s) };
             center = new GUIStyle(big) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(30 * s) };
             foreach (var st in new[] { big, normal, small, center }) st.normal.textColor = Color.white;
         }
@@ -230,11 +236,6 @@ namespace Stunt
             GUI.Label(r, text, st);
         }
 
-        static void Box(Rect r)
-        {
-            GUI.color = Back;
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = Color.white;
-        }
+        static void Box(Rect r) => UiKit.CardFill(r, Back);
     }
 }

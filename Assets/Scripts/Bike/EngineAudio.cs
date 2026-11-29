@@ -88,7 +88,7 @@ namespace Stunt
             pSpeed01 = riding ? speed01 : 0f;
             pSpeed = riding ? Mathf.Abs(bike.Speed) : 0f;
             pSkid = skidSmooth;
-            pVolume = masterVolume * p.engineVolume;
+            pVolume = masterVolume * GameSettings.EngineVolume / 0.8f * p.engineVolume;
             pPitch = p.motorPitch;
             pOn = true;
         }

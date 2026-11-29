@@ -55,6 +55,7 @@ namespace Stunt.EditorTools
             var menu = new GameObject("MainMenu").AddComponent<MainMenu>();
             menu.bike = bike;
             menu.spawns = spawns;
+            menu.followCam = cam;
 
             // Легкий серпанок: місто вдалині не обрізається різко.
             RenderSettings.fog = true;

@@ -83,6 +83,8 @@ namespace Stunt
         public int CurrentVehicle { get; private set; } = -1;
         /// <summary>Передача (лише для транспорту зі зчепленням), від 1.</summary>
         public int Gear { get; private set; } = 1;
+        /// <summary>Поза для вітрини меню: кут вілі в градусах (менше 0 — вимкнено).</summary>
+        public float ShowcasePitch { get; set; } = -1f;
         /// <summary>Оберти двигуна 0..1 (для транспорту зі зчепленням).</summary>
         public float Rpm01 { get; private set; }
         public bool ClutchIn { get; private set; }
@@ -828,7 +830,7 @@ namespace Stunt
             if (pitchPivot != null)
             {
                 // Кут вілі + нахил дороги + присідання від газу.
-                float visualPitch = Pitch + terrainPitch + (Pitch >= 0f ? squat * 1.2f : 0f);
+                float visualPitch = ShowcasePitch >= 0f ? ShowcasePitch : Pitch + terrainPitch + (Pitch >= 0f ? squat * 1.2f : 0f);
                 var rot = Quaternion.Euler(-visualPitch, 0f, 0f);
                 pitchPivot.localRotation = rot;
 
@@ -843,7 +845,7 @@ namespace Stunt
             rearOffset = Mathf.Clamp(groundRear - y, -0.06f, p.suspensionTravel);
             float frontOffset = rearOffset; // нахил дороги вже враховано кутом рами
             if (Pitch < 0f) frontOffset = Mathf.Clamp(groundFront - y, -0.06f, p.suspensionTravel);
-            if (Pitch > 0.01f) frontOffset = -0.06f;  // переднє в повітрі — вилка розтиснута
+            if (Pitch > 0.01f || ShowcasePitch > 0f) frontOffset = -0.06f;  // переднє в повітрі — вилка розтиснута
             if (Pitch < -0.01f) rearOffset = -0.06f;  // заднє в повітрі
             if (rearWheel != null) rearWheel.localPosition = rearWheelRest + Vector3.up * (rearOffset / modelScale);
             if (frontWheel != null) frontWheel.localPosition = frontWheelRest + Vector3.up * (frontOffset / modelScale);
