@@ -307,6 +307,7 @@ namespace Stunt
         {
             int gained = Mathf.RoundToInt(ComboPoints * Multiplier);
             TotalScore += gained;
+            Progress.AddCredits(gained);
             string text = Multiplier > 1
                 ? $"Комбо ×{Multiplier}: +{gained}\n{ChainText}"
                 : $"{ChainText}: +{gained}";

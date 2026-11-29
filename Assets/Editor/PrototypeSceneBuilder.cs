@@ -52,6 +52,9 @@ namespace Stunt.EditorTools
             };
             var cam = SetupCamera(bike);
             BuildHud(bike);
+            var menu = new GameObject("MainMenu").AddComponent<MainMenu>();
+            menu.bike = bike;
+            menu.spawns = spawns;
 
             // Легкий серпанок: місто вдалині не обрізається різко.
             RenderSettings.fog = true;
@@ -365,6 +368,7 @@ namespace Stunt.EditorTools
             var scoring = root.AddComponent<WheelieScoring>();
             scoring.bike = bike;
             root.AddComponent<EngineAudio>();
+            root.AddComponent<BikeCosmetics>();
             return bike;
         }
 

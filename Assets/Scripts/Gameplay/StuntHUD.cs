@@ -66,7 +66,7 @@ namespace Stunt
 
         void OnGUI()
         {
-            if (bike == null || scoring == null) return;
+            if (bike == null || scoring == null || MainMenu.IsOpen) return;
             float s = Mathf.Max(0.6f, Screen.height / 1080f);
             if (!Mathf.Approximately(s, lastScale) || big == null) BuildStyles(s);
 
@@ -82,6 +82,9 @@ namespace Stunt
             Box(new Rect(x - 10 * s, y - 8 * s, w, 250 * s));
 
             GUI.Label(new Rect(x, y, w, 44 * s), $"Очки: {scoring.TotalScore}", big);
+            GUI.color = Yellow;
+            GUI.Label(new Rect(x, y + 10 * s, w - 30 * s, 30 * s), $"Бали: {Progress.Credits}", new GUIStyle(normal) { alignment = TextAnchor.UpperRight });
+            GUI.color = Color.white;
             y += 48 * s;
             GUI.Label(new Rect(x, y, w, 30 * s), $"{bike.profile.displayName} · {bike.SpeedKmh:0} км/год", normal);
             y += 34 * s;
@@ -219,7 +222,7 @@ namespace Stunt
                 "Ctrl / X — ривок (вирвати колесо)      W / RT — газ: піднімає      S / LT — заднє гальмо: опускає\n" +
                 "A D / лівий стік — поворот (у стопі — розворот)      Space / A — переднє гальмо: на швидкості робить стопі\n" +
                 "W + Space на місці — бернаут      E / Y — встати на підножки      R / Back — респавн      H — сховати підказку\n" +
-                "1 — самокат   2 — пітбайк (автомат, 4 передачі)   3 — електробайк      T — парковка / місто";
+                "1 2 3 — транспорт      T — інша локація      Esc / Start — меню: транспорт, локації, кольори";
             float w = 1000 * s, h = 98 * s;
             var r = new Rect((Screen.width - w) * 0.5f, Screen.height - h - 16 * s, w, h);
             Box(r);

@@ -192,6 +192,7 @@ namespace Stunt
             }
 
             int start = PlayerPrefs.GetInt(KeyVehicle, startVehicle);
+            if (!Progress.VehicleUnlocked(start)) start = 0;
             if (n > 0) SelectVehicle(Mathf.Clamp(start, 0, n - 1));
         }
 
@@ -331,7 +332,15 @@ namespace Stunt
         {
             if (input.ConsumeRespawn()) Respawn();
             int select = input.ConsumeVehicleSelect();
-            if (select >= 0) SwitchVehicle(select);
+            if (select >= 0)
+            {
+                if (Progress.VehicleUnlocked(select)) SwitchVehicle(select);
+                else
+                {
+                    var hud = FindFirstObjectByType<StuntHUD>();
+                    if (hud != null) hud.ShowMessage($"{Progress.Vehicles[select].name} закритий — відкрий у меню (Esc)", false);
+                }
+            }
             if (State == BikeState.Riding && input.ConsumeStand() && !profile.alwaysStanding) Standing = !Standing;
             if (State == BikeState.Riding) UpdateVisuals(Time.deltaTime);
             else UpdateCrashVisuals(Time.deltaTime);

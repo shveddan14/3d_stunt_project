@@ -21,11 +21,13 @@ namespace Stunt
         int current;
 
         public string CurrentName => points != null && points.Length > 0 ? points[current].name : "";
+        public int Current => current;
 
         void Start()
         {
             if (points == null || points.Length == 0) return;
             current = Mathf.Clamp(PlayerPrefs.GetInt(KeySpawn, 0), 0, points.Length - 1);
+            if (!Progress.PlaceUnlocked(current)) current = 0;
             var p = points[current];
             bike.SetSpawn(p.position, p.yaw);
             if (current != 0) bike.Respawn();
@@ -36,7 +38,25 @@ namespace Stunt
         void Update()
         {
             if (points == null || points.Length == 0 || !bike.input.ConsumeTeleport()) return;
-            current = (current + 1) % points.Length;
+            // T — наступна відкрита локація.
+            for (int k = 1; k < points.Length; k++)
+            {
+                int next = (current + k) % points.Length;
+                if (!Progress.PlaceUnlocked(next)) continue;
+                Select(next);
+                var hud = FindFirstObjectByType<StuntHUD>();
+                if (hud != null) hud.ShowMessage(points[next].name, true);
+                return;
+            }
+            var h = FindFirstObjectByType<StuntHUD>();
+            if (h != null) h.ShowMessage("Інші локації закриті — відкрий у меню (Esc)", false);
+        }
+
+        /// <summary>Перенестись на локацію i (R тепер респавнить там).</summary>
+        public void Select(int i)
+        {
+            if (points == null || i < 0 || i >= points.Length) return;
+            current = i;
             PlayerPrefs.SetInt(KeySpawn, current);
             PlayerPrefs.Save();
             var p = points[current];
@@ -44,8 +64,6 @@ namespace Stunt
             bike.Respawn();
             var cam = FindFirstObjectByType<FollowCamera>();
             if (cam != null) cam.Snap();
-            var hud = FindFirstObjectByType<StuntHUD>();
-            if (hud != null) hud.ShowMessage(p.name, true);
         }
     }
 }
