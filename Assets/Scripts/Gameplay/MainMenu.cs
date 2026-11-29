@@ -232,20 +232,20 @@ namespace Stunt
         void BuildStyles(float s)
         {
             lastScale = s;
-            title = UiKit.Style(UiKit.Heavy, 104 * s, Color.white);
-            subtitle = UiKit.Style(UiKit.Heavy, 46 * s, UiKit.Red);
+            title = UiKit.Style(UiKit.Heavy, 104 * s, Color.white, UiKit.HeavyFS);
+            subtitle = UiKit.Style(UiKit.Heavy, 46 * s, UiKit.Red, UiKit.HeavyFS);
             line = UiKit.Style(UiKit.Body, 30 * s, UiKit.Grey);
-            itemBig = UiKit.Style(UiKit.Heavy, 66 * s, Color.white);
-            item = UiKit.Style(UiKit.Heavy, 40 * s, Color.white);
+            itemBig = UiKit.Style(UiKit.Heavy, 66 * s, Color.white, UiKit.HeavyFS);
+            item = UiKit.Style(UiKit.Heavy, 40 * s, Color.white, UiKit.HeavyFS);
             pillText = UiKit.Style(UiKit.Body, 22 * s, Color.white, FontStyle.Normal, TextAnchor.MiddleCenter);
-            header = UiKit.Style(UiKit.Heavy, 30 * s, Color.white);
+            header = UiKit.Style(UiKit.Heavy, 30 * s, Color.white, UiKit.HeavyFS);
             body = UiKit.Style(UiKit.Body, 22 * s, Color.white);
             body.wordWrap = true;
             bodyGrey = UiKit.Style(UiKit.Body, 22 * s, UiKit.Grey);
             bodyGrey.wordWrap = true;
             small = UiKit.Style(UiKit.Body, 18 * s, UiKit.Grey);
             price = UiKit.Style(UiKit.Body, 17 * s, Color.white, FontStyle.Bold, TextAnchor.UpperCenter);
-            credits = UiKit.Style(UiKit.Heavy, 24 * s, UiKit.Gold, FontStyle.Normal, TextAnchor.MiddleCenter);
+            credits = UiKit.Style(UiKit.Heavy, 24 * s, UiKit.Gold, UiKit.HeavyFS, TextAnchor.MiddleCenter);
         }
 
         void OnGUI()
@@ -291,7 +291,7 @@ namespace Stunt
 
             if (toast != null && Time.unscaledTime - toastTime < 2.8f)
             {
-                var st = UiKit.Style(UiKit.Heavy, 28 * s, toastGood ? UiKit.Green : UiKit.Gold, FontStyle.Normal, TextAnchor.MiddleCenter);
+                var st = UiKit.Style(UiKit.Heavy, 28 * s, toastGood ? UiKit.Green : UiKit.Gold, UiKit.HeavyFS, TextAnchor.MiddleCenter);
                 UiKit.Shadowed(new Rect(0, Screen.height - 70 * s, Screen.width, 40 * s), toast, st, s);
             }
         }

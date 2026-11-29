@@ -68,7 +68,7 @@ namespace Stunt
         {
             lastScale = s;
             // Той самий стиль, що й у меню: масивний шрифт для чисел і повідомлень.
-            big = new GUIStyle(GUI.skin.label) { font = UiKit.Heavy, fontSize = Mathf.RoundToInt(32 * s) };
+            big = new GUIStyle(GUI.skin.label) { font = UiKit.Heavy, fontStyle = UiKit.HeavyFS, fontSize = Mathf.RoundToInt(32 * s) };
             normal = new GUIStyle(GUI.skin.label) { font = UiKit.Body, fontSize = Mathf.RoundToInt(20 * s), fontStyle = FontStyle.Bold };
             small = new GUIStyle(GUI.skin.label) { font = UiKit.Body, fontSize = Mathf.RoundToInt(15 * s) };
             center = new GUIStyle(big) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(30 * s) };

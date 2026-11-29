@@ -19,9 +19,38 @@ namespace Stunt
         static Texture2D pill, pillRing, card, fadeLeft, fadeBottom;
         static GUIStyle pillStyle, ringStyle, cardStyle;
 
+        /// <summary>Тестовий перемикач: примусово вбудований шрифт (як на Windows).</summary>
+        public static bool ForceBuiltinFont;
+
         /// <summary>Масивний шрифт для заголовків і пунктів меню (з кирилицею).</summary>
-        public static Font Heavy => heavy != null ? heavy : heavy = Font.CreateDynamicFontFromOSFont(new[] { "Arial Black", "Arial Bold", "Arial" }, 48);
-        public static Font Body => body != null ? body : body = Font.CreateDynamicFontFromOSFont(new[] { "Helvetica Neue", "Segoe UI", "Arial" }, 24);
+        public static Font Heavy => heavy != null ? heavy : heavy = OsFont(new[] { "Arial Black" });
+        public static Font Body => body != null ? body : body = OsFont(new[] { "Helvetica Neue" });
+
+        /// <summary>
+        /// Системний шрифт — лише на Mac і лише якщо він справді встановлений. Інакше (Windows тощо) —
+        /// вбудований у Unity шрифт з кирилицею: він є в кожній збірці, тож текст не зникне.
+        /// </summary>
+        static Font OsFont(string[] names)
+        {
+            bool mac = Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor;
+            if (mac && !ForceBuiltinFont)
+            {
+                var installed = Font.GetOSInstalledFontNames();
+                foreach (var n in names)
+                    if (System.Array.IndexOf(installed, n) >= 0)
+                        return Font.CreateDynamicFontFromOSFont(n, 48);
+            }
+            return Builtin;
+        }
+
+        /// <summary>Накреслення для «масивного» тексту: вбудований шрифт робимо жирним.</summary>
+        public static FontStyle HeavyFS => Heavy == Builtin ? FontStyle.Bold : FontStyle.Normal;
+
+        static Font builtin;
+        static Font Builtin => builtin != null ? builtin : builtin = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+        /// <summary>Скинути кеш шрифтів (після зміни ForceBuiltinFont).</summary>
+        public static void ResetFonts() { heavy = null; body = null; }
 
         public static GUIStyle Style(Font font, float size, Color color, FontStyle fs = FontStyle.Normal, TextAnchor anchor = TextAnchor.UpperLeft)
         {
