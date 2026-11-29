@@ -16,8 +16,10 @@ namespace Stunt
         public bool alwaysStanding;
 
         [Header("Трансмісія (пітбайк)")]
-        [Tooltip("Є зчеплення і передачі. Кидок зчеплення на обертах вириває переднє колесо.")]
+        [Tooltip("Є коробка передач (на HUD видно передачу й оберти). Передачі перемикаються самі.")]
         public bool hasClutch;
+        [Tooltip("Ручне зчеплення (Shift / RB): кидок на обертах вириває колесо. Вимкнено — чистий автомат.")]
+        public bool clutchControl = true;
         public int gears = 1;
         [Tooltip("Пауза тяги під час перемикання вгору, с.")]
         public float shiftCutTime = 0.25f;

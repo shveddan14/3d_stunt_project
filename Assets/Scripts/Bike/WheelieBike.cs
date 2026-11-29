@@ -575,8 +575,11 @@ namespace Stunt
             if (Pitch > 0f)
             {
                 // ВІЛІ: газ піднімає, заднє гальмо опускає, гравітація тягне до точки балансу і далі назад.
+                // Передача впливає на розгін, але не на те, як газ тримає колесо: інакше на 3-й і 4-й
+                // вілі неможливо втримати. Під час перемикання тяга на мить зникає.
+                float wheelieDrive = drive > 0f ? Mathf.Max(1f, drive) : 0f;
                 torque = Grounded
-                    ? input.Throttle * drive * p.wheelieTorque * Mathf.Lerp(1f, p.wheelieTorqueAtTopSpeed, speed01)
+                    ? input.Throttle * wheelieDrive * p.wheelieTorque * Mathf.Lerp(1f, p.wheelieTorqueAtTopSpeed, speed01)
                     : 0f;
                 torque -= p.gravityTorque * Mathf.Cos((Pitch + 90f - p.balancePoint) * Mathf.Deg2Rad);
                 // Заднє гальмо рятує від перекидання біля точки балансу, але ближче до землі слабшає до нуля:
@@ -653,7 +656,8 @@ namespace Stunt
                 return 1f;
             }
 
-            ClutchIn = input.Clutch;
+            // Автомат: зчеплення гравцеві не потрібне, коробка все робить сама.
+            ClutchIn = p.clutchControl && input.Clutch;
             float gearTop = p.MaxSpeed * Gear / p.gears;
 
             if (ClutchIn)

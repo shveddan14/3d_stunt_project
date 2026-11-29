@@ -15,8 +15,9 @@ MonoBehaviour:
   displayName: "\u041F\u0456\u0442\u0431\u0430\u0439\u043A"
   alwaysStanding: 0
   hasClutch: 1
+  clutchControl: 0
   gears: 4
-  shiftCutTime: 0.25
+  shiftCutTime: 0.12
   clutchPopImpulse: 110
   maxSpeedKmh: 70
   maxAccel: 6.5
@@ -41,9 +42,9 @@ MonoBehaviour:
   landingCompression: 0.005
   balancePoint: 75
   gravityTorque: 215
-  wheelieTorque: 245
-  wheelieTorqueAtTopSpeed: 0.75
-  popImpulse: 60
+  wheelieTorque: 255
+  wheelieTorqueAtTopSpeed: 0.9
+  popImpulse: 100
   popWithoutThrottle: 0.4
   popCooldown: 0.5
   brakePitchTorque: 380

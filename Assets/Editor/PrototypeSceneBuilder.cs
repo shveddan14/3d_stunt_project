@@ -139,13 +139,14 @@ namespace Stunt.EditorTools
             p.wheelbase = 0.9f;
         }
 
-        /// <summary>Пітбайк: класичне вілі кидком зчеплення, 4 передачі, середня зона балансу.</summary>
+        /// <summary>Пітбайк: автоматична коробка на 4 передачі, вілі ривком на Ctrl, середня зона балансу.</summary>
         static void SetupPitBike(VehicleProfile p)
         {
             p.displayName = "Пітбайк";
             p.hasClutch = true;
+            p.clutchControl = false; // автоматична коробка: колесо — ривком на Ctrl
             p.gears = 4;
-            p.shiftCutTime = 0.25f;
+            p.shiftCutTime = 0.12f;
             p.clutchPopImpulse = 110f;
             p.maxSpeedKmh = 70f;
             p.maxAccel = 6.5f;
@@ -154,9 +155,9 @@ namespace Stunt.EditorTools
             p.steerRate = 100f;
             p.balancePoint = 75f;
             p.gravityTorque = 215f;
-            p.wheelieTorque = 245f;
-            p.wheelieTorqueAtTopSpeed = 0.75f;
-            p.popImpulse = 60f;
+            p.wheelieTorque = 255f;
+            p.wheelieTorqueAtTopSpeed = 0.9f;
+            p.popImpulse = 100f;
             p.brakePitchTorque = 380f;
             p.pitchDamping = 5f;
             p.crashMargin = 26f;
