@@ -26,6 +26,13 @@ namespace Stunt.EditorTools
             EnsureFolder(MaterialsDir);
             EnsureFolder(VehiclesDir);
             CreateMaterials();
+            // Реалістичні ассети Poly Haven (CC0): матеріали моделей і префаби — один раз.
+            if (PolyHavenSetup.Prefab("Bench") == null)
+            {
+                PolyHavenSetup.SetupModels();
+                PolyHavenSetup.BuildPrefabs();
+            }
+            asphalt = PolyHavenSetup.Surface("asphalt_02", 0.9f);
             var scooter = LoadOrCreateProfile("Scooter", SetupScooter);
             var pitBike = LoadOrCreateProfile("PitBike", SetupPitBike);
             var electro = LoadOrCreateProfile("ElectroBike", p => p.displayName = "Електробайк");
@@ -211,10 +218,16 @@ namespace Stunt.EditorTools
 
             var ground = Cube("Asphalt", root, new Vector3(0f, -0.5f, 0f), new Vector3(sizeX, 1f, sizeZ), asphalt, true);
             ground.isStatic = true;
-            Tile(ground, 4f);
+            Tile(ground, 3.5f);
             var lawn = Cube("Grass", root, new Vector3(0f, -0.52f, 150f), new Vector3(1000f, 1f, 1000f), grass, true);
             lawn.isStatic = true;
             Tile(lawn, 5f);
+
+            // Бетонні блоки біля східного краю — перешкоди для трюків.
+            var barrier = PolyHavenSetup.Prefab("RoadBarrier");
+            if (barrier != null)
+                for (int k = 0; k < 5; k++)
+                    PlaceProp(barrier, root, new Vector3(66.5f, 0f, -6.4f + k * 1.6f), 90f);
 
             // Бордюри по периметру.
             float h = 0.16f, t = 0.35f;
@@ -659,6 +672,16 @@ namespace Stunt.EditorTools
             return Primitive(PrimitiveType.Capsule, name, parent, (from + to) * 0.5f,
                 new Vector3(thickness, (d.magnitude + thickness * 0.7f) * 0.5f, thickness), m, false,
                 Quaternion.FromToRotation(Vector3.up, d.normalized));
+        }
+
+        /// <summary>Поставити префаб (зберігаючи зв'язок з ним) у світову точку з поворотом.</summary>
+        static GameObject PlaceProp(GameObject prefab, Transform parent, Vector3 pos, float yaw, float scale = 1f)
+        {
+            if (prefab == null) return null;
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+            go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
+            go.transform.localScale = Vector3.one * scale;
+            return go;
         }
 
         static void EnsureFolder(string path)

@@ -13,14 +13,15 @@ namespace Stunt.EditorTools
     {
         const string TexturesDir = "Assets/Textures";
 
-        static Material sidewalk, roadMark, glass, roofMat, trunk, leaves, carDark, headlight, taillight;
+        static Material sidewalk, roadMark, glass, roofMat, trunk, leaves, carDark, headlight, taillight, rimMetal, poleMat;
         static Material[] facades, carPaints, shirts, trousers, skins, hairs;
 
         /// <summary>Будує місто на північ від парковки і повертає систему трафіку.</summary>
         static TrafficSystem BuildCity()
         {
             CreateCityMaterials();
-            TexturizeSurfaces(asphalt, sidewalk, grass);
+            sidewalk = PolyHavenSetup.Surface("concrete_pavement", 0.8f);
+            TexturizeSurfaces(null, null, grass);
             var root = new GameObject("City").transform;
 
             var sysGo = new GameObject("TrafficSystem");
@@ -42,14 +43,14 @@ namespace Stunt.EditorTools
             var ground = Cube("CityAsphalt", root, new Vector3(center.x, -0.5f, center.z),
                 new Vector3(extent, 1f, extent), asphalt, true);
             ground.isStatic = true;
-            Tile(ground, 4f);
+            Tile(ground, 3.5f);
 
             // Дорога від парковки (північний край z = 50) до південної вулиці міста.
             float connLen = min.z - W * 0.5f - 50f;
             var conn = Cube("ConnectorRoad", root, new Vector3(0f, -0.5f, 50f + connLen * 0.5f),
                 new Vector3(W, 1f, connLen + 1f), asphalt, true);
             conn.isStatic = true;
-            Tile(conn, 4f);
+            Tile(conn, 3.5f);
             for (float z = 53f; z < 50f + connLen - 2f; z += 6f)
                 StaticCube("Dash", root, new Vector3(0f, 0.006f, z + 1.5f), new Vector3(0.15f, 0.01f, 3f), roadMark);
 
@@ -88,6 +89,10 @@ namespace Stunt.EditorTools
                     var dash = StaticCube("Dash", marks, new Vector3(p.x, 0.006f, p.z), new Vector3(0.15f, 0.01f, 3f), roadMark);
                     dash.transform.rotation = Quaternion.LookRotation(dir);
                 }
+                // Каналізаційний люк десь на смузі.
+                Vector3 mh = a + dir * (W * 0.5f + 10f + (float)rng.NextDouble() * (len - 20f))
+                             + right * (rng.Next(2) == 0 ? sys.laneOffset : -sys.laneOffset);
+                PlaceProp(PolyHavenSetup.Prefab("Manhole"), marks, new Vector3(mh.x, -0.035f, mh.z), rng.Next(360));
             }
             for (int i = 0; i < sys.nx; i++)
             for (int j = 0; j < sys.nz; j++)
@@ -127,6 +132,7 @@ namespace Stunt.EditorTools
             }
 
             // --- Машини ---
+            EnsureCarMeshes();
             var carsRoot = new GameObject("Traffic").transform;
             carsRoot.SetParent(root, false);
             int placed = 0;
@@ -219,7 +225,7 @@ namespace Stunt.EditorTools
 
             // Тротуарна плита з бордюром 15 см.
             var slab = StaticCube("Sidewalk", block, new Vector3(0f, 0.075f, 0f), new Vector3(size, 0.15f, size), sidewalk, true);
-            Tile(slab, 3f);
+            Tile(slab, 2.5f);
 
             // 2 × 2 ділянки; одна з кількох — сквер.
             float inner = size - 8f;
@@ -246,11 +252,26 @@ namespace Stunt.EditorTools
                     StaticCube("RoofBox", block, lc + new Vector3(fx * 0.2f, 0.15f + h + 1.2f, -fz * 0.15f),
                         new Vector3(fx * 0.3f, 1.6f, fz * 0.25f), roofMat);
             }
+
+            // Вулична дрібнота (Poly Haven): гідрант, лавки, електрощиток.
+            float e = size * 0.5f;
+            int sx = rng.Next(2) * 2 - 1, sz = rng.Next(2) * 2 - 1;
+            PlaceProp(PolyHavenSetup.Prefab("Hydrant"), block, c + new Vector3(sx * (e - 0.7f), 0.15f, sz * (e - 10f)), rng.Next(360));
+            PlaceProp(PolyHavenSetup.Prefab("UtilityBox"), block, c + new Vector3(-sx * (e - 9f), 0.15f, -sz * (e - 0.8f)), sz > 0 ? 180f : 0f);
+            var bench = PolyHavenSetup.Prefab("Bench");
+            // Лавки між доріжкою і будинками, обличчям до дороги.
+            PlaceProp(bench, block, c + new Vector3(e - 3.4f, 0.15f, ((float)rng.NextDouble() - 0.5f) * 20f), 90f);
+            PlaceProp(bench, block, c + new Vector3(-(e - 3.4f), 0.15f, ((float)rng.NextDouble() - 0.5f) * 20f), -90f);
+            PlaceProp(bench, block, c + new Vector3(((float)rng.NextDouble() - 0.5f) * 20f, 0.15f, e - 3.4f), 0f);
         }
 
         static void BuildPark(Transform block, Vector3 lc, float lot, System.Random rng)
         {
             Tile(StaticCube("Lawn", block, lc + new Vector3(0f, 0.16f, 0f), new Vector3(lot, 0.03f, lot), grass), 5f);
+            var bench = PolyHavenSetup.Prefab("Bench");
+            Vector3 bc = block.position + lc;
+            PlaceProp(bench, block, bc + new Vector3(-lot * 0.25f, 0.18f, -lot * 0.5f + 1.2f), 180f);
+            PlaceProp(bench, block, bc + new Vector3(lot * 0.25f, 0.18f, lot * 0.5f - 1.2f), 0f);
             for (int k = 0; k < 5; k++)
             {
                 Vector3 p = lc + new Vector3(((float)rng.NextDouble() - 0.5f) * lot * 0.8f, 0f, ((float)rng.NextDouble() - 0.5f) * lot * 0.8f);
@@ -302,11 +323,23 @@ namespace Stunt.EditorTools
             go.transform.SetParent(parent, false);
             go.transform.position = pos;
             go.transform.rotation = Quaternion.LookRotation(-towardRoad);
-            var pole = Primitive(PrimitiveType.Cylinder, "Pole", go.transform, new Vector3(0f, 3.15f, 0f),
-                new Vector3(0.15f, 3f, 0.15f), metal, true);
+            var pole = Primitive(PrimitiveType.Cylinder, "Pole", go.transform, new Vector3(0f, 2.9f, 0f),
+                new Vector3(0.16f, 2.75f, 0.16f), poleMat, true);
             pole.isStatic = true;
-            Cube("Arm", go.transform, new Vector3(0f, 6.1f, 0.6f), new Vector3(0.12f, 0.12f, 1.3f), metal, false);
-            Cube("Lamp", go.transform, new Vector3(0f, 6.0f, 1.2f), new Vector3(0.35f, 0.15f, 0.6f), lineWhite, false);
+            Primitive(PrimitiveType.Cylinder, "Base", go.transform, new Vector3(0f, 0.35f, 0f), new Vector3(0.3f, 0.2f, 0.3f), poleMat, false);
+            var head = PolyHavenSetup.Prefab("LampHead");
+            if (head != null)
+            {
+                var h = (GameObject)PrefabUtility.InstantiatePrefab(head, go.transform);
+                h.transform.localPosition = new Vector3(0f, 4.6f, 0.02f);
+                h.transform.localRotation = Quaternion.identity;
+                h.transform.localScale = Vector3.one * 1.25f;
+            }
+            else
+            {
+                Cube("Arm", go.transform, new Vector3(0f, 6.1f, 0.6f), new Vector3(0.12f, 0.12f, 1.3f), metal, false);
+                Cube("Lamp", go.transform, new Vector3(0f, 6.0f, 1.2f), new Vector3(0.35f, 0.15f, 0.6f), lineWhite, false);
+            }
         }
 
         // ------------------------------------------------------------ Машина
@@ -319,30 +352,10 @@ namespace Stunt.EditorTools
             go.transform.rotation = Quaternion.LookRotation(TrafficSystem.Dir(d));
 
             var paint = carPaints[rng.Next(carPaints.Length)];
-            Cube("Body", go.transform, new Vector3(0f, 0.72f, 0f), new Vector3(1.8f, 0.7f, 4.4f), paint, false);
-            Cube("Cabin", go.transform, new Vector3(0f, 1.32f, -0.25f), new Vector3(1.6f, 0.55f, 2.3f), glass, false);
-            Cube("Roof", go.transform, new Vector3(0f, 1.62f, -0.3f), new Vector3(1.55f, 0.06f, 2.0f), paint, false);
-            Cube("Bumper_F", go.transform, new Vector3(0f, 0.45f, 2.22f), new Vector3(1.75f, 0.25f, 0.12f), carDark, false);
-            Cube("Bumper_R", go.transform, new Vector3(0f, 0.45f, -2.22f), new Vector3(1.75f, 0.25f, 0.12f), carDark, false);
-            Cube("Headlight_L", go.transform, new Vector3(-0.62f, 0.8f, 2.21f), new Vector3(0.36f, 0.14f, 0.05f), headlight, false);
-            Cube("Headlight_R", go.transform, new Vector3(0.62f, 0.8f, 2.21f), new Vector3(0.36f, 0.14f, 0.05f), headlight, false);
-            Cube("Taillight_L", go.transform, new Vector3(-0.66f, 0.82f, -2.21f), new Vector3(0.3f, 0.14f, 0.05f), taillight, false);
-            Cube("Taillight_R", go.transform, new Vector3(0.66f, 0.82f, -2.21f), new Vector3(0.3f, 0.14f, 0.05f), taillight, false);
-
-            const float r = 0.33f;
-            var wheels = new Transform[4];
-            int n = 0;
-            foreach (var wp in new[] { new Vector3(-0.85f, r, 1.4f), new Vector3(0.85f, r, 1.4f), new Vector3(-0.85f, r, -1.35f), new Vector3(0.85f, r, -1.35f) })
-            {
-                var w = Empty("Wheel", go.transform, wp);
-                Primitive(PrimitiveType.Cylinder, "Tire", w, Vector3.zero, new Vector3(r * 2f, 0.11f, r * 2f), tire, false,
-                    Quaternion.Euler(0f, 0f, 90f));
-                Cube("Hub", w, Vector3.zero, new Vector3(0.24f, r * 1.1f, 0.08f), metal, false);
-                wheels[n++] = w;
-            }
+            var wheels = BuildCarModel(go.transform, rng.NextDouble() < 0.4, paint, out float carLength, out float r);
 
             var box = go.AddComponent<BoxCollider>();
-            box.size = new Vector3(1.8f, 1.45f, 4.4f);
+            box.size = new Vector3(1.8f, 1.3f, carLength);
             box.center = new Vector3(0f, 0.92f, 0f);
             var rb = go.AddComponent<Rigidbody>();
             rb.isKinematic = true;
@@ -356,6 +369,7 @@ namespace Stunt.EditorTools
             car.startProgress = progress;
             car.maxSpeed = 9f + (float)rng.NextDouble() * 4f; // 32–47 км/год
             car.wheels = wheels;
+            car.length = carLength;
             car.wheelRadius = r;
         }
 
@@ -374,19 +388,40 @@ namespace Stunt.EditorTools
             carDark = Mat("CarDark", new Color(0.06f, 0.06f, 0.07f), 0.4f);
             headlight = Mat("CarHeadlight", new Color(1f, 0.97f, 0.85f), 0.9f);
             taillight = Mat("CarTaillight", new Color(0.8f, 0.05f, 0.05f), 0.8f);
+            rimMetal = Mat("RimMetal", new Color(0.72f, 0.73f, 0.75f), 0.85f, 1f);
+            poleMat = Mat("LampPole", new Color(0.16f, 0.17f, 0.18f), 0.45f, 0.6f);
 
             var tints = new[]
             {
                 new Color(0.82f, 0.78f, 0.7f), new Color(0.7f, 0.72f, 0.75f), new Color(0.62f, 0.5f, 0.42f),
                 new Color(0.88f, 0.86f, 0.82f), new Color(0.55f, 0.6f, 0.66f), new Color(0.75f, 0.62f, 0.52f),
             };
+            // Стіни: справжня цегла або штукатурка (Poly Haven) поверх сітки вікон; скло блищить.
+            var brick = PolyHavenSetup.Surface("factory_brick");
+            var plaster = PolyHavenSetup.Surface("grey_plaster");
+            var (facadeTex, facadeMask) = FacadeTextures();
+            tints = new[]
+            {
+                new Color(0.95f, 0.93f, 0.9f), new Color(0.92f, 0.9f, 0.86f), new Color(0.8f, 0.82f, 0.86f),
+                new Color(0.9f, 0.82f, 0.72f), new Color(1f, 0.98f, 0.95f), new Color(0.86f, 0.78f, 0.7f),
+            };
             facades = new Material[tints.Length];
             for (int k = 0; k < tints.Length; k++)
             {
-                facades[k] = Mat($"Facade{k}", tints[k], 0.35f);
-                facades[k].SetTexture("_BaseMap", windowTex);
-                facades[k].mainTexture = windowTex;
-                EditorUtility.SetDirty(facades[k]);
+                var m = facades[k] = Mat($"Facade{k}", tints[k], 1f);
+                var detail = k % 2 == 0 ? brick : plaster;
+                m.SetTexture("_BaseMap", facadeTex);
+                m.mainTexture = facadeTex;
+                m.SetFloat("_SmoothnessTextureChannel", 1f);
+                m.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+                m.SetTexture("_DetailMask", facadeMask);
+                m.SetTexture("_DetailAlbedoMap", detail.GetTexture("_BaseMap"));
+                m.SetTextureScale("_DetailAlbedoMap", k % 2 == 0 ? new Vector2(2f, 2f) : new Vector2(1f, 1f));
+                m.SetFloat("_DetailAlbedoMapScale", 1f);
+                m.SetTexture("_DetailNormalMap", detail.GetTexture("_BumpMap"));
+                m.SetFloat("_DetailNormalMapScale", 1f);
+                m.EnableKeyword("_DETAIL_MULX2");
+                EditorUtility.SetDirty(m);
             }
 
             var paints = new[]
@@ -435,6 +470,68 @@ namespace Stunt.EditorTools
         }
 
         /// <summary>Текстура одного «вікна» фасаду (стіна навколо, скло всередині), генерується кодом.</summary>
+        /// <summary>
+        /// Одна «клітинка» фасаду: нейтрально-сіра стіна (на неї лягає цегла/штукатурка), вікно з рамою.
+        /// Альфа = гладкість (скло блищить, стіна матова). Маска: де стіна — там деталь.
+        /// </summary>
+        static (Texture2D tex, Texture2D mask) FacadeTextures()
+        {
+            string path = TexturesDir + "/FacadeCell.png", maskPath = TexturesDir + "/FacadeCellMask.png";
+            if (!File.Exists(path) || !File.Exists(maskPath))
+            {
+                const int n = 128;
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+                var mask = new Texture2D(n, n, TextureFormat.RGBA32, false);
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    bool frame = x >= 22 && x < 106 && y >= 26 && y < 110;
+                    bool window = x >= 26 && x < 102 && y >= 30 && y < 106;
+                    bool sill = x >= 18 && x < 110 && y >= 20 && y < 26;
+                    Color c;
+                    float smooth, wall;
+                    if (window)
+                    {
+                        bool mullion = (x >= 62 && x < 66) || (y >= 74 && y < 78);
+                        float g = 0.16f + 0.2f * (y - 30) / 76f;
+                        c = mullion ? new Color(0.85f, 0.85f, 0.84f) : new Color(g * 0.75f, g * 0.88f, g * 1.05f);
+                        smooth = mullion ? 0.4f : 0.93f;
+                        wall = 0f;
+                    }
+                    else if (frame || sill)
+                    {
+                        c = sill ? new Color(0.78f, 0.77f, 0.75f) : new Color(0.88f, 0.88f, 0.86f);
+                        smooth = 0.35f;
+                        wall = 0f;
+                    }
+                    else
+                    {
+                        c = new Color(0.73f, 0.73f, 0.73f); // нейтрально для ×2 деталі
+                        smooth = 0.08f;
+                        wall = 1f;
+                    }
+                    tex.SetPixel(x, y, new Color(c.r, c.g, c.b, smooth));
+                    mask.SetPixel(x, y, new Color(wall, wall, wall, wall));
+                }
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                File.WriteAllBytes(maskPath, mask.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                Object.DestroyImmediate(mask);
+                foreach (var (p, srgb) in new[] { (path, true), (maskPath, false) })
+                {
+                    AssetDatabase.ImportAsset(p);
+                    var imp = (TextureImporter)AssetImporter.GetAtPath(p);
+                    imp.wrapMode = TextureWrapMode.Repeat;
+                    imp.sRGBTexture = srgb;
+                    imp.alphaIsTransparency = false;
+                    imp.mipmapEnabled = true;
+                    imp.anisoLevel = 4;
+                    imp.SaveAndReimport();
+                }
+            }
+            return (AssetDatabase.LoadAssetAtPath<Texture2D>(path), AssetDatabase.LoadAssetAtPath<Texture2D>(maskPath));
+        }
+
         static Texture2D WindowTexture()
         {
             string path = TexturesDir + "/FacadeWindow.png";

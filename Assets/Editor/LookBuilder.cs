@@ -75,6 +75,22 @@ namespace Stunt.EditorTools
                 RenderSettings.sun = light;
             }
 
+            // Справжнє небо з фото (HDRI): сонце ставимо туди, де воно на панорамі.
+            var hdri = PolyHavenSetup.SetupSky(light, out Color skyAmb, out Color horAmb);
+            if (hdri != null)
+            {
+                RenderSettings.skybox = hdri;
+                RenderSettings.ambientMode = AmbientMode.Trilight;
+                RenderSettings.ambientSkyColor = skyAmb * 0.9f;
+                RenderSettings.ambientEquatorColor = horAmb * 0.8f;
+                RenderSettings.ambientGroundColor = new Color(0.25f, 0.23f, 0.2f);
+                RenderSettings.fog = true;
+                RenderSettings.fogMode = FogMode.Exponential;
+                RenderSettings.fogDensity = 0.0016f;
+                RenderSettings.fogColor = horAmb;
+                return;
+            }
+
             var sky = Mat("Sky", Color.white, 0f);
             var skyShader = Shader.Find("Skybox/Procedural");
             if (skyShader != null)
@@ -215,6 +231,8 @@ namespace Stunt.EditorTools
         {
             EnsureFolder(TexturesDir);
 
+            if (asphaltMat != null)
+            {
             // Асфальт: дрібна крихта (світлі й темні камінці), плями, ледь помітні тріщини.
             Texturize(asphaltMat, "Asphalt", (w, h) =>
             {
@@ -233,7 +251,10 @@ namespace Stunt.EditorTools
                 float v = 0.17f + hc * 0.08f;
                 return new Color(v, v, v * 1.03f);
             }, 1.4f);
+            }
 
+            if (sidewalkMat != null)
+            {
             // Тротуар: бетонні плити 1.5 × 1.5 м (текстура = 2 × 2 плити), шви між ними.
             Texturize(sidewalkMat, "Sidewalk", (w, h) =>
             {
@@ -255,6 +276,7 @@ namespace Stunt.EditorTools
                 float v = Mathf.Lerp(0.38f, 0.62f + tint, hc);
                 return new Color(v, v * 0.99f, v * 0.96f);
             }, 4f);
+            }
 
             // Трава: плями світлої і темної зелені, дрібні травинки.
             Texturize(grassMat, "Grass", (w, h) =>
