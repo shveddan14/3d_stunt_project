@@ -61,6 +61,7 @@ namespace Stunt.EditorTools
             menu.bike = bike;
             menu.spawns = spawns;
             menu.followCam = cam;
+            NetworkSetup.AddToScene();
 
             SetupPostProcessing(cam.GetComponent<Camera>());
 

@@ -21,7 +21,7 @@ namespace Stunt
         public FollowCamera followCam;
         public bool openOnStart = true;
 
-        enum Page { Main, Garage, Settings, Help, Leaders, Account }
+        enum Page { Main, Garage, Settings, Help, Leaders, Account, Multi }
         Page page;
         int sel;
         int garageSel;
@@ -31,7 +31,7 @@ namespace Stunt
         float toastTime;
         Camera cam;
 
-        static readonly string[] Items = { "Їхати", "Гараж", "Рекорди", "Акаунт", "Налаштування", "Як їздити", "Вийти" };
+        static readonly string[] Items = { "Їхати", "Мультиплеєр", "Гараж", "Рекорди", "Акаунт", "Налаштування", "Як їздити", "Вийти" };
         static readonly string[] VehicleWhere = { "на електросамокаті", "на пітбайку", "на електробайку" };
         static readonly string[] PlaceWhere = { "на парковці", "у місті" };
 
@@ -126,6 +126,7 @@ namespace Stunt
                     else if (back) page = Page.Main;
                     break;
                 case Page.Account:
+                case Page.Multi:
                     if (back) page = Page.Main; // Enter і літери — для полів вводу
                     break;
                 default:
@@ -142,12 +143,13 @@ namespace Stunt
             switch (i)
             {
                 case 0: Close(); break;
-                case 1: page = Page.Garage; garageSel = bike.CurrentVehicle; break;
-                case 2: page = Page.Leaders; LoadBoards(); break;
-                case 3: page = Page.Account; nick = Accounts.Instance != null ? Accounts.Instance.DisplayName : ""; break;
-                case 4: page = Page.Settings; break;
-                case 5: page = Page.Help; break;
-                case 6:
+                case 1: page = Page.Multi; if (NetSession.Instance != null && !NetSession.Instance.InSession) NetSession.Instance.Refresh(); break;
+                case 2: page = Page.Garage; garageSel = bike.CurrentVehicle; break;
+                case 3: page = Page.Leaders; LoadBoards(); break;
+                case 4: page = Page.Account; nick = Accounts.Instance != null ? Accounts.Instance.DisplayName : ""; break;
+                case 5: page = Page.Settings; break;
+                case 6: page = Page.Help; break;
+                case 7:
 #if UNITY_EDITOR
                     UnityEditor.EditorApplication.isPlaying = false;
 #else
@@ -303,6 +305,7 @@ namespace Stunt
                 case Page.Help: DrawHelp(x, y, s); break;
                 case Page.Leaders: DrawLeaders(x, y, s); break;
                 case Page.Account: DrawAccount(x, y, s); break;
+                case Page.Multi: DrawMulti(x, y, s); break;
             }
 
             if (toast != null && Time.unscaledTime - toastTime < 2.8f)
@@ -675,6 +678,92 @@ namespace Stunt
             ms.normal.textColor = acc.LastError != null && !acc.Busy ? UiKit.Gold : UiKit.Green;
             GUI.Label(new Rect(x + 4 * s, y, 760 * s, 56 * s), msg, ms);
             BackHint(x, y + 66 * s, s, "Esc — назад");
+        }
+
+        // ------------------------------------------------------------ Мультиплеєр
+
+        string joinCode = "";
+
+        void DrawMulti(float x, float y, float s)
+        {
+            var ns = NetSession.Instance;
+            var acc = Accounts.Instance;
+            UiKit.Chrome(new Rect(x, y, 800 * s, 84 * s), "Мультиплеєр", itemBig, s);
+            y += 100 * s;
+            if (ns == null || acc == null || !acc.Online)
+            {
+                GUI.Label(new Rect(x + 4 * s, y, 760 * s, 60 * s), "Немає зв'язку з сервером — мультиплеєр недоступний", bodyGrey);
+                BackHint(x, y + 80 * s, s, "Esc — назад");
+                return;
+            }
+
+            if (ns.InSession)
+            {
+                var cur = ns.Current;
+                GUI.Label(new Rect(x + 4 * s, y, 760 * s, 34 * s),
+                    $"Ти в грі <color=#ffffff><b>«{cur.Name}»</b></color> · гравців {cur.PlayerCount}/{cur.MaxPlayers}", line);
+                y += 50 * s;
+                GUI.Label(new Rect(x + 4 * s, y, 400 * s, 28 * s), "Код для друзів:", small);
+                y += 30 * s;
+                var cr = new Rect(x, y, 300 * s, 70 * s);
+                UiKit.PillFill(cr, new Color(1f, 1f, 1f, 0.95f));
+                var cs = UiKit.Style(UiKit.Heavy, 40 * s, new Color(0.08f, 0.08f, 0.09f), UiKit.HeavyFS, TextAnchor.MiddleCenter);
+                GUI.Label(cr, cur.Code ?? "—", cs);
+                if (GUI.Button(cr, GUIContent.none, GUIStyle.none)) GUIUtility.systemCopyBuffer = cur.Code;
+                GUI.Label(new Rect(cr.xMax + 16 * s, y + 22 * s, 400 * s, 28 * s), "клікни, щоб скопіювати", small);
+                y += 96 * s;
+                float bx = x;
+                if (ActionPill(ref bx, y, s, "Їхати", true, true)) Close();
+                if (ActionPill(ref bx, y, s, "Вийти з гри", !ns.Busy, false)) ns.Leave();
+                y += 70 * s;
+            }
+            else
+            {
+                float bx = x;
+                if (ActionPill(ref bx, y, s, "Створити гру", !ns.Busy, true)) ns.Host(acc.DisplayName);
+                y += 74 * s;
+
+                // Вхід за кодом.
+                GUI.Label(new Rect(x + 4 * s, y, 400 * s, 28 * s), "Увійти за кодом друга", small);
+                y += 28 * s;
+                var r = new Rect(x, y, 240 * s, 52 * s);
+                UiKit.PillFill(r, UiKit.PillDark);
+                UiKit.PillOutline(r, new Color(1f, 1f, 1f, 0.3f));
+                var fs = new GUIStyle(GUI.skin.textField) { font = UiKit.Heavy, fontStyle = UiKit.HeavyFS, fontSize = Mathf.RoundToInt(26 * s), alignment = TextAnchor.MiddleCenter };
+                fs.normal.background = fs.focused.background = fs.hover.background = null;
+                fs.normal.textColor = fs.focused.textColor = fs.hover.textColor = Color.white;
+                joinCode = GUI.TextField(new Rect(r.x + 10 * s, r.y + 2 * s, r.width - 20 * s, r.height - 4 * s), joinCode, 12, fs).ToUpperInvariant();
+                float jx = r.xMax + 14 * s;
+                if (ActionPill(ref jx, y - 1 * s, s, "Увійти", !ns.Busy && joinCode.Trim().Length >= 4, false)) ns.JoinByCode(joinCode);
+                y += 74 * s;
+
+                // Список відкритих ігор.
+                GUI.Label(new Rect(x + 4 * s, y, 400 * s, 34 * s), "Відкриті ігри", header);
+                float rx = x + 300 * s;
+                if (ActionPill(ref rx, y - 8 * s, s, "Оновити", !ns.Busy, false)) ns.Refresh();
+                y += 50 * s;
+                int shown = 0;
+                foreach (var info in ns.Found)
+                {
+                    if (shown++ >= 5) break;
+                    var row = new Rect(x, y, 600 * s, 48 * s);
+                    UiKit.PillFill(row, new Color(1f, 1f, 1f, 0.06f));
+                    GUI.Label(new Rect(x + 18 * s, y + 10 * s, 380 * s, 30 * s), info.Name, new GUIStyle(body) { clipping = TextClipping.Clip, wordWrap = false });
+                    GUI.Label(new Rect(x + 360 * s, y + 10 * s, 100 * s, 30 * s), $"{info.MaxPlayers - info.AvailableSlots}/{info.MaxPlayers}", bodyGrey);
+                    float ex = x + 450 * s;
+                    if (ActionPill(ref ex, y - 3 * s, s, "Увійти", !ns.Busy, true)) ns.JoinById(info.Id);
+                    y += 56 * s;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(ns.Message))
+            {
+                var ms = new GUIStyle(body) { wordWrap = true };
+                ms.normal.textColor = ns.MessageIsError ? UiKit.Gold : UiKit.Green;
+                GUI.Label(new Rect(x + 4 * s, y, 760 * s, 50 * s), ns.Busy ? "Зачекай…" : ns.Message, ms);
+                y += 56 * s;
+            }
+            BackHint(x, y, s, "Esc — назад");
         }
 
         bool ActionPill(ref float x, float y, float s, string text, bool enabled, bool primary)
