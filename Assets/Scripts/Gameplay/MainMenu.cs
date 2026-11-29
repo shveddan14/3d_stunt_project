@@ -563,7 +563,7 @@ namespace Stunt
             }
             else
             {
-                float colW = 420 * s;
+                float colW = 520 * s;
                 DrawBoard(x, y, s, colW, "Найдовше вілі", wheelieTop, wheelieMine, v => $"{v:0.0} м");
                 DrawBoard(x + colW + 30 * s, y, s, colW, "Найбільше комбо", comboTop, comboMine, v => $"{v:0}");
                 y += 470 * s;
@@ -602,7 +602,9 @@ namespace Stunt
             var st = new GUIStyle(body) { wordWrap = false, alignment = TextAnchor.MiddleLeft };
             if (r.rank <= 3) st.normal.textColor = UiKit.Gold;
             GUI.Label(new Rect(x + 12 * s, y, 50 * s, 30 * s), r.rank.ToString(), st);
-            GUI.Label(new Rect(x + 60 * s, y, w - 180 * s, 30 * s), r.name ?? "—", st);
+            string nm = r.name ?? "—";
+            if (nm.Length > 20) nm = nm.Substring(0, 19) + "…";
+            GUI.Label(new Rect(x + 60 * s, y, w - 190 * s, 30 * s), nm, new GUIStyle(st) { clipping = TextClipping.Clip });
             GUI.Label(new Rect(x + w - 120 * s, y, 108 * s, 30 * s), fmt(r.score), new GUIStyle(st) { alignment = TextAnchor.MiddleRight });
         }
 
