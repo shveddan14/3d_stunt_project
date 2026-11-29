@@ -15,6 +15,12 @@ namespace Stunt
         [Tooltip("Вершник завжди стоїть (самокат).")]
         public bool alwaysStanding;
 
+        [Header("Звук")]
+        public EngineKind engineKind = EngineKind.Electric;
+        [Tooltip("Висота виття електромотора (1 — електробайк; більше — тонший звук).")]
+        public float motorPitch = 1f;
+        [Range(0f, 1f)] public float engineVolume = 0.7f;
+
         [Header("Трансмісія (пітбайк)")]
         [Tooltip("Є коробка передач (на HUD видно передачу й оберти). Передачі перемикаються самі.")]
         public bool hasClutch;

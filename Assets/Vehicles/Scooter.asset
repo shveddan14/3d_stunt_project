@@ -14,7 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Stunt.VehicleProfile
   displayName: "\u0415\u043B\u0435\u043A\u0442\u0440\u043E\u0441\u0430\u043C\u043E\u043A\u0430\u0442"
   alwaysStanding: 1
+  engineKind: 0
+  motorPitch: 1.6
+  engineVolume: 0.45
   hasClutch: 0
+  clutchControl: 1
   gears: 1
   shiftCutTime: 0.25
   clutchPopImpulse: 110

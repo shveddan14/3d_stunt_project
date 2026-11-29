@@ -124,6 +124,8 @@ namespace Stunt.EditorTools
         {
             p.displayName = "Електросамокат";
             p.alwaysStanding = true;
+            p.motorPitch = 1.6f;
+            p.engineVolume = 0.45f;
             p.maxSpeedKmh = 45f;
             p.maxAccel = 4.5f;
             p.rearBrakeDecel = 5f;
@@ -164,6 +166,8 @@ namespace Stunt.EditorTools
         static void SetupPitBike(VehicleProfile p)
         {
             p.displayName = "Пітбайк";
+            p.engineKind = EngineKind.Petrol;
+            p.engineVolume = 0.75f;
             p.hasClutch = true;
             p.clutchControl = false; // автоматична коробка: колесо — ривком на Ctrl
             p.gears = 4;
@@ -360,6 +364,7 @@ namespace Stunt.EditorTools
 
             var scoring = root.AddComponent<WheelieScoring>();
             scoring.bike = bike;
+            root.AddComponent<EngineAudio>();
             return bike;
         }
 
