@@ -35,7 +35,13 @@ namespace Stunt
         [Header("Гравець")]
         public WheelieBike bike;
 
+        [Header("Тротуари")]
+        [Tooltip("Відстань доріжки пішоходів від краю бордюру.")]
+        public float sidewalkInset = 2.2f;
+        public const float CurbHeight = 0.15f;
+
         public readonly List<TrafficCar> cars = new List<TrafficCar>();
+        public readonly List<Pedestrian> pedestrians = new List<Pedestrian>();
         public float Cycle => 2f * (greenTime + yellowTime);
 
         static AudioClip honkClip;
@@ -113,6 +119,19 @@ namespace Stunt
             return a + da * t;
         }
 
+        // ------------------------------------------------------------ Тротуари
+
+        /// <summary>Квартал (bi, bj) лежить між перехрестями (bi, bj) і (bi + 1, bj + 1).</summary>
+        public bool HasBlock(int bi, int bj) => bi >= 0 && bj >= 0 && bi < nx - 1 && bj < nz - 1;
+        public Vector3 BlockCenter(int bi, int bj) => (Node(bi, bj) + Node(bi + 1, bj + 1)) * 0.5f;
+
+        /// <summary>Кут доріжки навколо кварталу; sx, sz = ±1 — який саме кут.</summary>
+        public Vector3 Corner(int bi, int bj, int sx, int sz)
+        {
+            float r = (spacing - roadWidth) * 0.5f - sidewalkInset;
+            return BlockCenter(bi, bj) + new Vector3(sx * r, CurbHeight, sz * r);
+        }
+
         // ------------------------------------------------------------ Світлофори
 
         float Offset(int i, int j) => ((i * 7 + j * 3) % 5) * (Cycle / 5f);
@@ -120,13 +139,24 @@ namespace Stunt
         /// <summary>Сигнал для машини, що під'їжджає до перехрестя (i, j) з напрямком d.</summary>
         public Signal SignalFor(int i, int j, int d)
         {
+            float local = LocalTime(i, j, d);
+            if (local < greenTime) return Signal.Green;
+            if (local < greenTime + yellowTime) return Signal.Yellow;
+            return Signal.Red;
+        }
+
+        /// <summary>Скільки ще секунд горітиме червоний для машин з напрямком d (0 — якщо не червоний).</summary>
+        public float RedTimeLeft(int i, int j, int d)
+        {
+            float local = LocalTime(i, j, d);
+            return local < greenTime + yellowTime ? 0f : Cycle - local;
+        }
+
+        float LocalTime(int i, int j, int d)
+        {
             float t = Mathf.Repeat(Time.time + Offset(i, j), Cycle);
             bool northSouth = (d & 1) == 0;
-            float half = greenTime + yellowTime;
-            float local = northSouth ? t : Mathf.Repeat(t - half, Cycle);
-            if (local < greenTime) return Signal.Green;
-            if (local < half) return Signal.Yellow;
-            return Signal.Red;
+            return northSouth ? t : Mathf.Repeat(t - (greenTime + yellowTime), Cycle);
         }
 
         // ------------------------------------------------------------ Звук

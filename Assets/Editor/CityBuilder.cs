@@ -14,7 +14,7 @@ namespace Stunt.EditorTools
         const string TexturesDir = "Assets/Textures";
 
         static Material sidewalk, roadMark, glass, roofMat, trunk, leaves, carDark, headlight, taillight;
-        static Material[] facades, carPaints;
+        static Material[] facades, carPaints, shirts, trousers, skins, hairs;
 
         /// <summary>Будує місто на північ від парковки і повертає систему трафіку.</summary>
         static TrafficSystem BuildCity()
@@ -136,7 +136,73 @@ namespace Stunt.EditorTools
                 placed++;
             }
 
+            // --- Пішоходи: по кілька на кожен квартал ---
+            var pedRoot = new GameObject("Pedestrians").transform;
+            pedRoot.SetParent(root, false);
+            for (int i = 0; i < sys.nx - 1; i++)
+            for (int j = 0; j < sys.nz - 1; j++)
+            for (int k = 0; k < 4; k++)
+                BuildPedestrian(pedRoot, i, j, k % 2 == 0 ? 1 : -1, k < 2 ? 1 : -1, (float)rng.NextDouble(), rng);
+
             return sys;
+        }
+
+        // ------------------------------------------------------------ Пішохід
+
+        static void BuildPedestrian(Transform parent, int bi, int bj, int sx, int sz, float progress, System.Random rng)
+        {
+            var go = new GameObject("Pedestrian");
+            go.transform.SetParent(parent, false);
+            float h = 0.92f + (float)rng.NextDouble() * 0.16f; // зріст 1.65–1.9 м
+            var body = Empty("Body", go.transform, Vector3.zero);
+            body.localScale = Vector3.one * h;
+
+            var shirt = shirts[rng.Next(shirts.Length)];
+            var pants = trousers[rng.Next(trousers.Length)];
+            var skin = skins[rng.Next(skins.Length)];
+
+            Transform Limb(string name, Vector3 pivot, Vector3 size, Material m)
+            {
+                var t = Empty(name, body, pivot);
+                Cube("Mesh", t, new Vector3(0f, -size.y * 0.5f, 0f), size, m, false);
+                return t;
+            }
+
+            var legL = Limb("Leg_L", new Vector3(-0.1f, 0.92f, 0f), new Vector3(0.15f, 0.88f, 0.17f), pants);
+            var legR = Limb("Leg_R", new Vector3(0.1f, 0.92f, 0f), new Vector3(0.15f, 0.88f, 0.17f), pants);
+            Cube("Shoe_L", legL, new Vector3(0f, -0.88f, 0.05f), new Vector3(0.15f, 0.08f, 0.26f), carDark, false);
+            Cube("Shoe_R", legR, new Vector3(0f, -0.88f, 0.05f), new Vector3(0.15f, 0.08f, 0.26f), carDark, false);
+            Cube("Hips", body, new Vector3(0f, 0.96f, 0f), new Vector3(0.38f, 0.16f, 0.2f), pants, false);
+            Cube("Torso", body, new Vector3(0f, 1.27f, 0f), new Vector3(0.42f, 0.5f, 0.23f), shirt, false);
+            var armL = Limb("Arm_L", new Vector3(-0.27f, 1.49f, 0f), new Vector3(0.11f, 0.62f, 0.13f), shirt);
+            var armR = Limb("Arm_R", new Vector3(0.27f, 1.49f, 0f), new Vector3(0.11f, 0.62f, 0.13f), shirt);
+            Cube("Hand", armL, new Vector3(0f, -0.66f, 0f), new Vector3(0.09f, 0.1f, 0.1f), skin, false);
+            Cube("Hand", armR, new Vector3(0f, -0.66f, 0f), new Vector3(0.09f, 0.1f, 0.1f), skin, false);
+            Cube("Neck", body, new Vector3(0f, 1.56f, 0f), new Vector3(0.1f, 0.08f, 0.1f), skin, false);
+            Primitive(PrimitiveType.Sphere, "Head", body, new Vector3(0f, 1.7f, 0f), new Vector3(0.22f, 0.25f, 0.23f), skin, false);
+            Primitive(PrimitiveType.Sphere, "Hair", body, new Vector3(0f, 1.75f, -0.015f), new Vector3(0.235f, 0.2f, 0.24f),
+                hairs[rng.Next(hairs.Length)], false);
+
+            var cap = go.AddComponent<CapsuleCollider>();
+            cap.isTrigger = true;
+            cap.radius = 0.3f;
+            cap.height = 1.8f * h;
+            cap.center = new Vector3(0f, 0.9f * h, 0f);
+            var rb = go.AddComponent<Rigidbody>();
+            rb.isKinematic = true;
+            rb.mass = 70f;
+
+            var ped = go.AddComponent<Pedestrian>();
+            ped.startBi = bi;
+            ped.startBj = bj;
+            ped.startSx = sx;
+            ped.startSz = sz;
+            ped.startProgress = progress;
+            ped.walkSpeed = 1.1f + (float)rng.NextDouble() * 0.5f;
+            ped.legL = legL;
+            ped.legR = legR;
+            ped.armL = armL;
+            ped.armR = armR;
         }
 
         // ------------------------------------------------------------ Квартал
@@ -327,6 +393,21 @@ namespace Stunt.EditorTools
             carPaints = new Material[paints.Length];
             for (int k = 0; k < paints.Length; k++)
                 carPaints[k] = Mat($"CarPaint{k}", paints[k], 0.75f, 0.4f);
+
+            Material[] Set(string prefix, float smooth, params Color[] cs)
+            {
+                var arr = new Material[cs.Length];
+                for (int k = 0; k < cs.Length; k++) arr[k] = Mat($"{prefix}{k}", cs[k], smooth);
+                return arr;
+            }
+            shirts = Set("Shirt", 0.15f, new Color(0.75f, 0.15f, 0.12f), new Color(0.15f, 0.3f, 0.6f), new Color(0.9f, 0.9f, 0.88f),
+                new Color(0.2f, 0.5f, 0.3f), new Color(0.95f, 0.7f, 0.15f), new Color(0.12f, 0.12f, 0.14f), new Color(0.55f, 0.35f, 0.6f));
+            trousers = Set("Trousers", 0.1f, new Color(0.15f, 0.2f, 0.35f), new Color(0.1f, 0.1f, 0.11f),
+                new Color(0.45f, 0.4f, 0.32f), new Color(0.35f, 0.36f, 0.38f));
+            skins = Set("Skin", 0.3f, new Color(0.95f, 0.78f, 0.65f), new Color(0.8f, 0.6f, 0.45f),
+                new Color(0.55f, 0.38f, 0.26f), new Color(0.36f, 0.24f, 0.17f));
+            hairs = Set("Hair", 0.2f, new Color(0.08f, 0.06f, 0.05f), new Color(0.35f, 0.22f, 0.12f),
+                new Color(0.8f, 0.68f, 0.4f), new Color(0.6f, 0.6f, 0.6f));
         }
 
         /// <summary>Матеріал лінзи світлофора: увімкнена — світиться.</summary>

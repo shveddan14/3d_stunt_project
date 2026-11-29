@@ -129,10 +129,10 @@ namespace Stunt
             float target = turning ? maxSpeed * 0.6f : maxSpeed;
             bool waitingForLight = false;
 
-            // Світлофор: зупинка перед стоп-лінією (за 2 м до перехрестя, перед зеброю).
+            // Світлофор: зупинка перед стоп-лінією — передній бампер перед зеброю.
             if (!turning)
             {
-                float toStop = segLen - segPos - 2.5f;
+                float toStop = segLen - segPos - (length * 0.5f + 3.3f);
                 var signal = sys.SignalFor(toI, toJ, dir);
                 bool mustStop = signal == Signal.Red || (signal == Signal.Yellow && toStop > 6f);
                 if (mustStop && toStop > -0.5f)
@@ -181,6 +181,17 @@ namespace Stunt
                         honkCooldown = Random.Range(2.5f, 4f);
                     }
                 }
+            }
+
+            // Пішоходи на дорозі (на зебрі або збиті) — пропускаємо.
+            foreach (var ped in sys.pedestrians)
+            {
+                if (ped == null || !ped.OnRoad) continue;
+                Vector3 rel = ped.transform.position - pos;
+                float ahead = Vector3.Dot(rel, fwd);
+                if (ahead <= 0f || ahead > 15f) continue;
+                if (Mathf.Abs(Vector3.Dot(rel, transform.right)) > 2.6f) continue;
+                target = Mathf.Min(target, StopSpeed(ahead - length * 0.5f - 1.5f));
             }
 
             // Запобіжник: застрягли посеред перехрестя (машини заблокували одна одну) —
