@@ -30,7 +30,7 @@ namespace Stunt
         float toastTime;
         Camera cam;
 
-        static readonly string[] Items = { "Їхати", "Гараж", "Налаштування", "Як їздити" };
+        static readonly string[] Items = { "Їхати", "Гараж", "Налаштування", "Як їздити", "Вийти" };
         static readonly string[] VehicleWhere = { "на електросамокаті", "на пітбайку", "на електробайку" };
         static readonly string[] PlaceWhere = { "на парковці", "у місті" };
 
@@ -64,6 +64,9 @@ namespace Stunt
             SetPaused(true);
             if (followCam != null) followCam.enabled = false;
         }
+
+        /// <summary>Закрити меню і повернутися в гру.</summary>
+        public void CloseMenu() { if (IsOpen) Close(); }
 
         void Close()
         {
@@ -138,6 +141,13 @@ namespace Stunt
                 case 1: page = Page.Garage; garageSel = bike.CurrentVehicle; break;
                 case 2: page = Page.Settings; break;
                 case 3: page = Page.Help; break;
+                case 4:
+#if UNITY_EDITOR
+                    UnityEditor.EditorApplication.isPlaying = false;
+#else
+                    Application.Quit();
+#endif
+                    break;
             }
         }
 

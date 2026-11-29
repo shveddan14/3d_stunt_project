@@ -53,12 +53,18 @@ namespace Stunt
         }
 
         /// <summary>Перенестись на локацію i (R тепер респавнить там).</summary>
-        public void Select(int i)
+        public void Select(int i) => Select(i, true);
+
+        /// <summary>remember = false — не запам'ятовувати вибір (для тестового заміру).</summary>
+        public void Select(int i, bool remember)
         {
             if (points == null || i < 0 || i >= points.Length) return;
             current = i;
-            PlayerPrefs.SetInt(KeySpawn, current);
-            PlayerPrefs.Save();
+            if (remember)
+            {
+                PlayerPrefs.SetInt(KeySpawn, current);
+                PlayerPrefs.Save();
+            }
             var p = points[current];
             bike.SetSpawn(p.position, p.yaw);
             bike.Respawn();

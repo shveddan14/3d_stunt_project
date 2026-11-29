@@ -12,6 +12,9 @@ namespace Stunt
         public WheelieBike bike;
         public WheelieScoring scoring;
         public bool showControls = true;
+        [Tooltip("F3 — лічильник кадрів на секунду.")]
+        public bool showFps;
+        float fpsSmooth = 60f;
 
         string message;
         bool messageGood;
@@ -57,6 +60,8 @@ namespace Stunt
                 GameSettings.Save();
             }
             showControls = GameSettings.Hints;
+            if (kb != null && kb.f3Key.wasPressedThisFrame) showFps = !showFps;
+            fpsSmooth = Mathf.Lerp(fpsSmooth, 1f / Mathf.Max(1e-4f, Time.unscaledDeltaTime), 0.05f);
         }
 
         void BuildStyles(float s)
@@ -80,6 +85,12 @@ namespace Stunt
             DrawAngleGauge(s);
             DrawMessage(s);
             if (showControls) DrawControls(s);
+            if (showFps)
+            {
+                var r = new Rect(Screen.width - 150 * s, Screen.height - 50 * s, 130 * s, 34 * s);
+                Box(r);
+                GUI.Label(r, $"{fpsSmooth:0} FPS", new GUIStyle(normal) { alignment = TextAnchor.MiddleCenter });
+            }
         }
 
         void DrawStats(float s)
@@ -228,7 +239,7 @@ namespace Stunt
                 "Ctrl / X — ривок (вирвати колесо)      W / RT — газ: піднімає      S / LT — заднє гальмо: опускає\n" +
                 "A D / лівий стік — поворот (у стопі — розворот)      Space / A — переднє гальмо: на швидкості робить стопі\n" +
                 "W + Space на місці — бернаут      E / Y — встати на підножки      R / Back — респавн      H — сховати підказку\n" +
-                "1 2 3 — транспорт      T — інша локація      Esc / Start — меню: транспорт, локації, кольори";
+                "1 2 3 — транспорт      T — інша локація      Esc / Start — меню      F3 — FPS";
             float w = 1000 * s, h = 98 * s;
             var r = new Rect((Screen.width - w) * 0.5f, Screen.height - h - 16 * s, w, h);
             Box(r);
