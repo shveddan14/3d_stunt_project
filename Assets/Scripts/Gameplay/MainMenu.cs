@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -20,7 +21,7 @@ namespace Stunt
         public FollowCamera followCam;
         public bool openOnStart = true;
 
-        enum Page { Main, Garage, Settings, Help }
+        enum Page { Main, Garage, Settings, Help, Leaders, Account }
         Page page;
         int sel;
         int garageSel;
@@ -30,7 +31,7 @@ namespace Stunt
         float toastTime;
         Camera cam;
 
-        static readonly string[] Items = { "Їхати", "Гараж", "Налаштування", "Як їздити", "Вийти" };
+        static readonly string[] Items = { "Їхати", "Гараж", "Рекорди", "Акаунт", "Налаштування", "Як їздити", "Вийти" };
         static readonly string[] VehicleWhere = { "на електросамокаті", "на пітбайку", "на електробайку" };
         static readonly string[] PlaceWhere = { "на парковці", "у місті" };
 
@@ -124,6 +125,9 @@ namespace Stunt
                     if (enter) VehicleAction(garageSel);
                     else if (back) page = Page.Main;
                     break;
+                case Page.Account:
+                    if (back) page = Page.Main; // Enter і літери — для полів вводу
+                    break;
                 default:
                     if (back || enter) page = Page.Main;
                     break;
@@ -139,9 +143,11 @@ namespace Stunt
             {
                 case 0: Close(); break;
                 case 1: page = Page.Garage; garageSel = bike.CurrentVehicle; break;
-                case 2: page = Page.Settings; break;
-                case 3: page = Page.Help; break;
-                case 4:
+                case 2: page = Page.Leaders; LoadBoards(); break;
+                case 3: page = Page.Account; nick = Accounts.Instance != null ? Accounts.Instance.DisplayName : ""; break;
+                case 4: page = Page.Settings; break;
+                case 5: page = Page.Help; break;
+                case 6:
 #if UNITY_EDITOR
                     UnityEditor.EditorApplication.isPlaying = false;
 #else
@@ -280,6 +286,14 @@ namespace Stunt
             UiKit.PillFill(crRect, UiKit.PillDark);
             UiKit.PillOutline(crRect, new Color(UiKit.Gold.r, UiKit.Gold.g, UiKit.Gold.b, 0.5f));
             GUI.Label(crRect, cr, credits);
+            var acc = Accounts.Instance;
+            if (acc != null)
+            {
+                string who = acc.Online ? (acc.IsGuest ? $"Гість · {acc.DisplayName}" : acc.DisplayName) : "Офлайн";
+                float ww = UiKit.PillWidth(who, pillText, s);
+                var wr = new Rect(crRect.x - ww - 14 * s, crRect.y + 3 * s, ww, 50 * s);
+                if (UiKit.Pill(wr, who, pillText, false, !acc.Online)) { page = Page.Account; nick = acc.DisplayName; }
+            }
 
             switch (page)
             {
@@ -287,6 +301,8 @@ namespace Stunt
                 case Page.Garage: DrawGarage(x, y, s); break;
                 case Page.Settings: DrawSettings(x, y, s); break;
                 case Page.Help: DrawHelp(x, y, s); break;
+                case Page.Leaders: DrawLeaders(x, y, s); break;
+                case Page.Account: DrawAccount(x, y, s); break;
             }
 
             if (toast != null && Time.unscaledTime - toastTime < 2.8f)
@@ -509,6 +525,169 @@ namespace Stunt
                 "воно зараховується після чистого приземлення, падіння все спалює.", bodyGrey);
             y += 90 * s;
             BackHint(x, y, s, "Esc — назад");
+        }
+
+        // ------------------------------------------------------------ Рекорди
+
+        string boardMsg;
+        List<Accounts.Row> wheelieTop, comboTop;
+        Accounts.Row? wheelieMine, comboMine;
+
+        async void LoadBoards()
+        {
+            var acc = Accounts.Instance;
+            wheelieTop = comboTop = null;
+            if (acc == null || !acc.Online) { boardMsg = "Немає зв'язку з сервером — рекорди недоступні"; return; }
+            boardMsg = "Завантаження…";
+            try
+            {
+                (wheelieTop, wheelieMine) = await acc.GetBoard(Accounts.BoardWheelie);
+                (comboTop, comboMine) = await acc.GetBoard(Accounts.BoardCombo);
+                boardMsg = null;
+            }
+            catch (System.Exception e)
+            {
+                boardMsg = "Таблиці рекордів ще не готові на сервері";
+                Debug.LogWarning("[Menu] " + e.Message);
+            }
+        }
+
+        void DrawLeaders(float x, float y, float s)
+        {
+            UiKit.Chrome(new Rect(x, y, 800 * s, 84 * s), "Рекорди", itemBig, s);
+            y += 100 * s;
+            if (boardMsg != null)
+            {
+                GUI.Label(new Rect(x + 4 * s, y, 800 * s, 40 * s), boardMsg, bodyGrey);
+                y += 60 * s;
+            }
+            else
+            {
+                float colW = 420 * s;
+                DrawBoard(x, y, s, colW, "Найдовше вілі", wheelieTop, wheelieMine, v => $"{v:0.0} м");
+                DrawBoard(x + colW + 30 * s, y, s, colW, "Найбільше комбо", comboTop, comboMine, v => $"{v:0}");
+                y += 470 * s;
+            }
+            BackHint(x, y, s, "Esc — назад");
+        }
+
+        void DrawBoard(float x, float y, float s, float w, string title, List<Accounts.Row> top, Accounts.Row? mine, System.Func<double, string> fmt)
+        {
+            GUI.Label(new Rect(x + 4 * s, y, w, 36 * s), title, header);
+            y += 46 * s;
+            if (top == null || top.Count == 0)
+            {
+                GUI.Label(new Rect(x + 4 * s, y, w, 30 * s), "Поки порожньо — будь першим!", bodyGrey);
+                return;
+            }
+            bool meShown = false;
+            foreach (var r in top)
+            {
+                DrawRow(x, y, s, w, r, fmt);
+                meShown |= r.me;
+                y += 34 * s;
+            }
+            if (!meShown && mine.HasValue)
+            {
+                GUI.Label(new Rect(x + 4 * s, y, w, 30 * s), "…", bodyGrey);
+                y += 26 * s;
+                DrawRow(x, y, s, w, mine.Value, fmt);
+            }
+        }
+
+        void DrawRow(float x, float y, float s, float w, Accounts.Row r, System.Func<double, string> fmt)
+        {
+            var rr = new Rect(x, y, w, 30 * s);
+            if (r.me) UiKit.PillFill(rr, new Color(UiKit.Red.r, UiKit.Red.g, UiKit.Red.b, 0.35f));
+            var st = new GUIStyle(body) { wordWrap = false, alignment = TextAnchor.MiddleLeft };
+            if (r.rank <= 3) st.normal.textColor = UiKit.Gold;
+            GUI.Label(new Rect(x + 12 * s, y, 50 * s, 30 * s), r.rank.ToString(), st);
+            GUI.Label(new Rect(x + 60 * s, y, w - 180 * s, 30 * s), r.name ?? "—", st);
+            GUI.Label(new Rect(x + w - 120 * s, y, 108 * s, 30 * s), fmt(r.score), new GUIStyle(st) { alignment = TextAnchor.MiddleRight });
+        }
+
+        // ------------------------------------------------------------ Акаунт
+
+        string login = "", password = "", nick = "";
+
+        void DrawAccount(float x, float y, float s)
+        {
+            var acc = Accounts.Instance;
+            UiKit.Chrome(new Rect(x, y, 800 * s, 84 * s), "Акаунт", itemBig, s);
+            y += 100 * s;
+            if (acc == null || !acc.Online)
+            {
+                GUI.Label(new Rect(x + 4 * s, y, 760 * s, 60 * s), acc != null ? acc.Status : "Немає зв'язку з сервером", bodyGrey);
+                BackHint(x, y + 80 * s, s, "Esc — назад");
+                return;
+            }
+
+            GUI.Label(new Rect(x + 4 * s, y, 760 * s, 34 * s), acc.IsGuest
+                ? $"Ти граєш як гість <color=#ffffff><b>{acc.DisplayName}</b></color>. Створи акаунт — і прогрес не загубиться."
+                : $"Ти увійшов як <color=#ffffff><b>{acc.Username}</b></color> · нік <color=#ffffff><b>{acc.DisplayName}</b></color>", line);
+            y += 50 * s;
+
+            var field = new GUIStyle(GUI.skin.textField) { font = UiKit.Body, fontSize = Mathf.RoundToInt(22 * s), padding = new RectOffset(14, 14, 8, 8) };
+            field.normal.textColor = field.focused.textColor = field.hover.textColor = Color.white;
+            string Field(string label, string value, bool secret, ref float yy)
+            {
+                GUI.Label(new Rect(x + 4 * s, yy, 300 * s, 30 * s), label, small);
+                yy += 28 * s;
+                var r = new Rect(x, yy, 440 * s, 46 * s);
+                UiKit.PillFill(r, UiKit.PillDark);
+                UiKit.PillOutline(r, new Color(1f, 1f, 1f, 0.3f));
+                var inner = new Rect(r.x + 10 * s, r.y + 2 * s, r.width - 20 * s, r.height - 4 * s);
+                var transparent = new GUIStyle(field);
+                transparent.normal.background = transparent.focused.background = transparent.hover.background = null;
+                string v = secret ? GUI.PasswordField(inner, value, '•', 30, transparent) : GUI.TextField(inner, value, 30, transparent);
+                yy += 58 * s;
+                return v;
+            }
+
+            if (acc.IsGuest)
+            {
+                login = Field("Логін (латиниця, 3–20)", login, false, ref y);
+                password = Field("Пароль (8+ символів: Aa, цифра, символ)", password, true, ref y);
+                nick = Field("Нік у таблиці рекордів", nick, false, ref y);
+                float bx = x;
+                bool can = !acc.Busy && login.Length >= 3 && password.Length >= 8;
+                if (ActionPill(ref bx, y, s, "Створити акаунт", can, true)) acc.SignUp(login, password, nick);
+                if (ActionPill(ref bx, y, s, "Увійти", can, false)) acc.SignIn(login, password);
+                y += 66 * s;
+                GUI.Label(new Rect(x + 4 * s, y, 760 * s, 30 * s), "«Створити» — гостьовий прогрес переходить в акаунт. «Увійти» — завантажиться прогрес акаунта.", small);
+                y += 36 * s;
+            }
+            else
+            {
+                nick = Field("Нік у таблиці рекордів", nick, false, ref y);
+                float bx = x;
+                if (ActionPill(ref bx, y, s, "Змінити нік", !acc.Busy && nick.Trim().Length >= 2, true)) acc.SetNickname(nick);
+                if (ActionPill(ref bx, y, s, "Вийти з акаунта", !acc.Busy, false)) { acc.SignOut(); login = password = ""; }
+                y += 66 * s;
+                GUI.Label(new Rect(x + 4 * s, y, 760 * s, 30 * s), "Прогрес зберігається на сервері — однаковий на Mac і Windows.", small);
+                y += 36 * s;
+            }
+
+            string msg = acc.Busy ? "Зачекай…" : acc.LastError ?? acc.Status;
+            var ms = new GUIStyle(body) { wordWrap = true };
+            ms.normal.textColor = acc.LastError != null && !acc.Busy ? UiKit.Gold : UiKit.Green;
+            GUI.Label(new Rect(x + 4 * s, y, 760 * s, 56 * s), msg, ms);
+            BackHint(x, y + 66 * s, s, "Esc — назад");
+        }
+
+        bool ActionPill(ref float x, float y, float s, string text, bool enabled, bool primary)
+        {
+            var hs = new GUIStyle(header) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(22 * s) };
+            float w = UiKit.PillWidth(text, hs, s) + 20 * s;
+            var r = new Rect(x, y, w, 54 * s);
+            x += w + 14 * s;
+            Color fill = !enabled ? new Color(0.25f, 0.25f, 0.27f, 0.85f) : primary ? UiKit.Red : new Color(0.2f, 0.2f, 0.22f, 0.9f);
+            if (enabled && r.Contains(Event.current.mousePosition)) fill = Color.Lerp(fill, Color.white, 0.15f);
+            UiKit.PillFill(r, fill);
+            if (!primary && enabled) UiKit.PillOutline(r, new Color(1f, 1f, 1f, 0.35f));
+            hs.normal.textColor = enabled ? Color.white : new Color(1f, 1f, 1f, 0.4f);
+            GUI.Label(r, text, hs);
+            return GUI.Button(r, GUIContent.none, GUIStyle.none) && enabled;
         }
 
         void BackHint(float x, float y, float s, string hint)

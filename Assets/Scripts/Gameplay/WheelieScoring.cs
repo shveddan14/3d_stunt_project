@@ -94,7 +94,10 @@ namespace Stunt
             _ => "",
         };
 
-        void Awake()
+        void Awake() => ReloadRecords();
+
+        /// <summary>Перечитати рекорди (після входу в акаунт чи завантаження з хмари).</summary>
+        public void ReloadRecords()
         {
             BestDistance = PlayerPrefs.GetFloat(KeyBestDistance, 0f);
             BestCombo = PlayerPrefs.GetInt(KeyBestCombo, 0);

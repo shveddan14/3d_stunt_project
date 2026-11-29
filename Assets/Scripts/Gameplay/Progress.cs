@@ -115,5 +115,67 @@ namespace Stunt
             PlayerPrefs.SetInt(key, value);
             PlayerPrefs.Save();
         }
+
+        // ------------------------------------------------------------ Хмарне збереження
+
+        [System.Serializable]
+        class SaveData
+        {
+            public int credits;
+            public System.Collections.Generic.List<string> unlocks = new System.Collections.Generic.List<string>();
+            public int paint, helmet, jacket;
+            public float bestDistance, bestTwelve;
+            public int bestCombo;
+        }
+
+        static System.Collections.Generic.IEnumerable<ShopItem> AllItems()
+        {
+            foreach (var group in new[] { Vehicles, Places, Paints, Helmets, Jackets })
+                foreach (var it in group) yield return it;
+        }
+
+        /// <summary>Весь прогрес гравця одним JSON (для хмари).</summary>
+        public static string Export()
+        {
+            var d = new SaveData
+            {
+                credits = Credits,
+                paint = Paint, helmet = Helmet, jacket = Jacket,
+                bestDistance = PlayerPrefs.GetFloat("stunt.bestDistance", 0f),
+                bestTwelve = PlayerPrefs.GetFloat("stunt.bestTwelve", 0f),
+                bestCombo = PlayerPrefs.GetInt("stunt.bestCombo", 0),
+            };
+            foreach (var it in AllItems())
+                if (it.price > 0 && IsUnlocked(it)) d.unlocks.Add(it.id);
+            return JsonUtility.ToJson(d);
+        }
+
+        /// <summary>Замінити локальний прогрес тим, що прийшов з хмари.</summary>
+        public static void Import(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return;
+            var d = JsonUtility.FromJson<SaveData>(json);
+            if (d == null) return;
+            ResetLocal();
+            PlayerPrefs.SetInt(KeyCredits, d.credits);
+            foreach (var id in d.unlocks) PlayerPrefs.SetInt(KeyUnlock + id, 1);
+            PlayerPrefs.SetInt(KeyPaint, d.paint);
+            PlayerPrefs.SetInt(KeyHelmet, d.helmet);
+            PlayerPrefs.SetInt(KeyJacket, d.jacket);
+            PlayerPrefs.SetFloat("stunt.bestDistance", d.bestDistance);
+            PlayerPrefs.SetFloat("stunt.bestTwelve", d.bestTwelve);
+            PlayerPrefs.SetInt("stunt.bestCombo", d.bestCombo);
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>Чистий прогрес (новий гість). Налаштування гри не чіпає.</summary>
+        public static void ResetLocal()
+        {
+            PlayerPrefs.DeleteKey(KeyCredits);
+            foreach (var it in AllItems()) PlayerPrefs.DeleteKey(KeyUnlock + it.id);
+            foreach (var k in new[] { KeyPaint, KeyHelmet, KeyJacket, "stunt.bestDistance", "stunt.bestTwelve", "stunt.bestCombo" })
+                PlayerPrefs.DeleteKey(k);
+            PlayerPrefs.Save();
+        }
     }
 }
