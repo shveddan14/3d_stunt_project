@@ -34,7 +34,7 @@ namespace Stunt
         static readonly string[] Items = { "Їхати", "Мультиплеєр", "Гараж", "Рекорди", "Акаунт", "Налаштування", "Як їздити", "Вийти" };
         static readonly string[] VehicleWhere = { "на електросамокаті", "на пітбайку 125", "на електробайку Лайт",
             "на самокаті Дуал", "на пітбайку 190", "на електробайку Міні", "на електробайку Вольт" };
-        static readonly string[] PlaceWhere = { "на парковці", "у місті" };
+        static readonly string[] PlaceWhere = { "на парковці", "у місті", "у Східному місті", "у Північному місті", "у Західному місті", "у лісі" };
 
         float lastScale = -1f;
         Vector2 lastMouse;
@@ -353,6 +353,7 @@ namespace Stunt
                 bool unlocked = Progress.IsUnlocked(place);
                 string label = unlocked ? place.name : $"{place.name} · {place.price}";
                 float w = UiKit.PillWidth(label, pillText, s);
+                if (px + w > x + 860 * s && px > x) { px = x; y += 60 * s; }
                 var r = new Rect(px, y, w, 50 * s);
                 bool current = spawns != null && spawns.Current == i;
                 if (UiKit.Pill(r, label, pillText, current, !unlocked)) PlaceClicked(i);

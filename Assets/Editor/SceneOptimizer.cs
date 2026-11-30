@@ -15,6 +15,25 @@ namespace Stunt.EditorTools
     /// </summary>
     public static class SceneOptimizer
     {
+        const string CombinedDir = "Assets/Generated/Combined";
+        static int combinedCounter;
+
+        /// <summary>Злиті сітки зберігаються окремими файлами (а не всередині сцени — інакше сцена задорога для GitHub).</summary>
+        public static void ResetCombinedAssets()
+        {
+            if (AssetDatabase.IsValidFolder(CombinedDir)) AssetDatabase.DeleteAsset(CombinedDir);
+            if (!AssetDatabase.IsValidFolder("Assets/Generated")) AssetDatabase.CreateFolder("Assets", "Generated");
+            AssetDatabase.CreateFolder("Assets/Generated", "Combined");
+            combinedCounter = 0;
+        }
+
+        static Mesh SaveCombined(Mesh m)
+        {
+            if (!AssetDatabase.IsValidFolder(CombinedDir)) ResetCombinedAssets();
+            string clean = string.Concat(m.name.Split(System.IO.Path.GetInvalidFileNameChars()));
+            AssetDatabase.CreateAsset(m, $"{CombinedDir}/{combinedCounter++:0000}_{clean}.asset");
+            return m;
+        }
         /// <summary>
         /// Злити всі статичні сітки під root в одну на матеріал. Колайдери лишаються на місці,
         /// у оригіналів прибираються лише рендерери. Префаби, LOD-групи й фізичні тіла не чіпаються.
@@ -44,6 +63,7 @@ namespace Stunt.EditorTools
                     var m = new Mesh { indexFormat = IndexFormat.UInt32, name = $"{name}_{kv.Key.name}" };
                     m.CombineMeshes(chunk.ToArray(), true, true);
                     m.RecalculateBounds();
+                    SaveCombined(m);
                     var go = new GameObject($"{name}_{kv.Key.name}");
                     go.transform.SetParent(root, false);
                     go.AddComponent<MeshFilter>().sharedMesh = m;
@@ -163,6 +183,7 @@ namespace Stunt.EditorTools
             var mesh = new Mesh { indexFormat = IndexFormat.UInt32, name = owner.name + "_merged" };
             mesh.CombineMeshes(parts.ToArray(), false, false);
             mesh.RecalculateBounds();
+            SaveCombined(mesh);
             foreach (var p in parts) Object.DestroyImmediate(p.mesh);
 
             foreach (var r in victims)

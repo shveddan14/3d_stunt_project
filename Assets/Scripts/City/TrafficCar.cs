@@ -12,6 +12,9 @@ namespace Stunt
     [RequireComponent(typeof(Rigidbody))]
     public class TrafficCar : MonoBehaviour
     {
+        [Tooltip("Місто, до якого належить машина.")]
+        public TrafficSystem system;
+
         [Header("Старт (задає генератор)")]
         [Tooltip("Перехрестя, з якого машина виїжджає на старті.")]
         public int startI, startJ, startDir;
@@ -53,7 +56,7 @@ namespace Stunt
 
         void Start()
         {
-            sys = TrafficSystem.Instance;
+            sys = system != null ? system : TrafficSystem.Instance;
             rb = GetComponent<Rigidbody>();
             rb.isKinematic = true;
             rb.interpolation = RigidbodyInterpolation.Interpolate;

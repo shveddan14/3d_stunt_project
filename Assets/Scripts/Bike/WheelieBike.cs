@@ -411,7 +411,8 @@ namespace Stunt
                 {
                     best = h.distance;
                     height = h.point.y;
-                    grip = h.collider.name == "Grass" ? 0.6f : 1f;
+                    // Трава слизька, ґрунт лісу — посередині, асфальт — найкраще.
+                    grip = h.collider.name == "Grass" ? 0.6f : h.collider is TerrainCollider ? 0.72f : 1f;
                     found = true;
                 }
             }

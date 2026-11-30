@@ -17,17 +17,44 @@ namespace Stunt.EditorTools
         static Material sidewalk, roadMark, glass, roofMat, trunk, leaves, carDark, headlight, taillight, rimMetal, poleMat;
         static Material[] facades, carPaints, shirts, trousers, skins, hairs;
 
-        /// <summary>Будує місто на північ від парковки і повертає систему трафіку.</summary>
-        static TrafficSystem BuildCity()
+        /// <summary>Параметри одного міста.</summary>
+        class CityConfig
         {
-            CreateCityMaterials();
-            sidewalk = PolyHavenSetup.Surface("concrete_pavement", 0.8f);
-            TexturizeSurfaces(null, null, grass);
-            var root = new GameObject("City").transform;
+            public string name = "City";
+            public Vector3 origin = new Vector3(-144f, 0f, 100f);
+            public int nx = 5, nz = 5;
+            public int seed = 20261129;
+            public float tallCenter = 55f, tallEdge = 14f;   // висота будинків у центрі й на околиці
+            public float parkChance = 0.15f;
+            public float brickShare = 0.5f;                   // частка цегляних фасадів
+            public int cars = 36;
+            public int pedsPerBlock = 4;
+            public bool connectorFromParking;
+        }
+
+        static CityConfig curCity = new CityConfig();
+        static bool cityAssetsReady;
+
+        /// <summary>Будує місто (сітка вулиць, квартали, світлофори, трафік, пішоходи) і повертає його систему трафіку.</summary>
+        static TrafficSystem BuildCity(CityConfig cfg)
+        {
+            curCity = cfg;
+            if (!cityAssetsReady)
+            {
+                CreateCityMaterials();
+                sidewalk = PolyHavenSetup.Surface("concrete_pavement", 0.8f);
+                TexturizeSurfaces(null, null, grass);
+                cityAssetsReady = true;
+            }
+            var root = new GameObject(cfg.name).transform;
+            root.gameObject.AddComponent<CityMarker>();
 
             var sysGo = new GameObject("TrafficSystem");
             sysGo.transform.SetParent(root, false);
             var sys = sysGo.AddComponent<TrafficSystem>();
+            sys.origin = cfg.origin;
+            sys.nx = cfg.nx;
+            sys.nz = cfg.nz;
             sys.redOn = Lamp("LightRedOn", new Color(1f, 0.1f, 0.05f), true);
             sys.redOff = Lamp("LightRedOff", new Color(0.25f, 0.04f, 0.03f), false);
             sys.yellowOn = Lamp("LightYellowOn", new Color(1f, 0.75f, 0.05f), true);
@@ -46,14 +73,17 @@ namespace Stunt.EditorTools
             ground.isStatic = true;
             Tile(ground, 3.5f);
 
-            // Дорога від парковки (північний край z = 50) до південної вулиці міста.
-            float connLen = min.z - W * 0.5f - 50f;
-            var conn = Cube("ConnectorRoad", root, new Vector3(0f, -0.5f, 50f + connLen * 0.5f),
-                new Vector3(W, 1f, connLen + 1f), asphalt, true);
-            conn.isStatic = true;
-            Tile(conn, 3.5f);
-            for (float z = 53f; z < 50f + connLen - 2f; z += 6f)
-                StaticCube("Dash", root, new Vector3(0f, 0.006f, z + 1.5f), new Vector3(0.15f, 0.01f, 3f), roadMark);
+            if (cfg.connectorFromParking)
+            {
+                // Дорога від парковки (північний край z = 50) до південної вулиці міста.
+                float connLen = min.z - W * 0.5f - 50f;
+                var conn = Cube("ConnectorRoad", root, new Vector3(0f, -0.5f, 50f + connLen * 0.5f),
+                    new Vector3(W, 1f, connLen + 1f), asphalt, true);
+                conn.isStatic = true;
+                Tile(conn, 3.5f);
+                for (float z = 53f; z < 50f + connLen - 2f; z += 6f)
+                    StaticCube("Dash", root, new Vector3(0f, 0.006f, z + 1.5f), new Vector3(0.15f, 0.01f, 3f), roadMark);
+            }
 
             var blocks = new GameObject("Blocks").transform;
             blocks.SetParent(root, false);
@@ -64,7 +94,7 @@ namespace Stunt.EditorTools
             var lamps = new GameObject("StreetLamps").transform;
             lamps.SetParent(root, false);
 
-            var rng = new System.Random(20261129);
+            var rng = new System.Random(cfg.seed);
 
             // --- Квартали ---
             for (int i = 0; i < sys.nx - 1; i++)
@@ -137,9 +167,9 @@ namespace Stunt.EditorTools
             var carsRoot = new GameObject("Traffic").transform;
             carsRoot.SetParent(root, false);
             int placed = 0;
-            for (int i = 0; i < sys.nx && placed < 36; i++)
-            for (int j = 0; j < sys.nz && placed < 36; j++)
-            for (int d = 0; d < 4 && placed < 36; d++)
+            for (int i = 0; i < sys.nx && placed < cfg.cars; i++)
+            for (int j = 0; j < sys.nz && placed < cfg.cars; j++)
+            for (int d = 0; d < 4 && placed < cfg.cars; d++)
             {
                 if (!sys.HasRoad(i, j, d) || rng.NextDouble() < 0.55) continue;
                 BuildCar(carsRoot, sys, i, j, d, 0.15f + (float)rng.NextDouble() * 0.6f, rng);
@@ -151,9 +181,11 @@ namespace Stunt.EditorTools
             pedRoot.SetParent(root, false);
             for (int i = 0; i < sys.nx - 1; i++)
             for (int j = 0; j < sys.nz - 1; j++)
-            for (int k = 0; k < 4; k++)
-                BuildPedestrian(pedRoot, i, j, k % 2 == 0 ? 1 : -1, k < 2 ? 1 : -1, (float)rng.NextDouble(), rng);
+            for (int k = 0; k < cfg.pedsPerBlock; k++)
+                BuildPedestrian(pedRoot, sys, i, j, k % 2 == 0 ? 1 : -1, (k / 2) % 2 == 0 ? 1 : -1, (float)rng.NextDouble(), rng);
 
+            sys.carsRoot = carsRoot.gameObject;
+            sys.pedsRoot = pedRoot.gameObject;
             return sys;
         }
 
@@ -191,7 +223,7 @@ namespace Stunt.EditorTools
             }
         }
 
-        static void BuildPedestrian(Transform parent, int bi, int bj, int sx, int sz, float progress, System.Random rng)
+        static void BuildPedestrian(Transform parent, TrafficSystem sys, int bi, int bj, int sx, int sz, float progress, System.Random rng)
         {
             var go = new GameObject("Pedestrian");
             go.transform.SetParent(parent, false);
@@ -233,6 +265,7 @@ namespace Stunt.EditorTools
             rb.mass = 70f;
 
             var ped = go.AddComponent<Pedestrian>();
+            ped.system = sys;
             ped.startBi = bi;
             ped.startBj = bj;
             ped.startSx = sx;
@@ -264,7 +297,7 @@ namespace Stunt.EditorTools
             for (int b = 0; b < 2; b++)
             {
                 Vector3 lc = new Vector3((a - 0.5f) * (lot + 2f), 0f, (b - 0.5f) * (lot + 2f));
-                if (rng.NextDouble() < 0.15)
+                if (rng.NextDouble() < curCity.parkChance)
                 {
                     BuildPark(block, lc, lot, rng);
                     continue;
@@ -272,9 +305,11 @@ namespace Stunt.EditorTools
                 float fx = lot * (0.75f + 0.25f * (float)rng.NextDouble());
                 float fz = lot * (0.75f + 0.25f * (float)rng.NextDouble());
                 // У центрі вищі будинки, на околиці — нижчі.
-                float tall = Mathf.Lerp(55f, 14f, Mathf.Clamp01(edge01));
+                float tall = Mathf.Lerp(curCity.tallCenter, curCity.tallEdge, Mathf.Clamp01(edge01));
                 float h = Mathf.Max(7f, tall * (0.45f + 0.75f * (float)rng.NextDouble()));
-                var mat = facades[rng.Next(facades.Length)];
+                // Фасади 0,2,4 — цегла, 1,3,5 — штукатурка; частка цегли — своя в кожного міста.
+                int fi = rng.Next(3) * 2 + (rng.NextDouble() < curCity.brickShare ? 0 : 1);
+                var mat = facades[Mathf.Min(fi, facades.Length - 1)];
                 var bld = StaticCube("Building", block, lc + new Vector3(0f, 0.15f + h * 0.5f, 0f), new Vector3(fx, h, fz), mat, true);
                 bld.AddComponent<BuildingFacade>();
                 StaticCube("Roof", block, lc + new Vector3(0f, 0.15f + h + 0.2f, 0f), new Vector3(fx + 0.6f, 0.4f, fz + 0.6f), roofMat);
@@ -387,6 +422,7 @@ namespace Stunt.EditorTools
             rb.interpolation = RigidbodyInterpolation.Interpolate;
 
             var car = go.AddComponent<TrafficCar>();
+            car.system = sys;
             car.startI = i;
             car.startJ = j;
             car.startDir = d;

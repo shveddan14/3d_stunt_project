@@ -166,7 +166,7 @@ namespace Stunt
             else if (bike.Pitch <= 0f) wheelieTurn = 0f;
 
             // Вілі між машинами: проїхав у вілі впритул (ближче ніж 1 м) повз машину.
-            if (bike.InWheelie && bike.SpeedKmh > 8f && TrafficSystem.Instance != null) CheckNearMisses();
+            if (bike.InWheelie && bike.SpeedKmh > 8f && TrafficSystem.All.Count > 0) CheckNearMisses();
             else if (!bike.InWheelie)
             {
                 passedCars.Clear();
@@ -271,7 +271,10 @@ namespace Stunt
         void CheckNearMisses()
         {
             Vector3 p = bike.transform.position + Vector3.up * 0.7f;
-            foreach (var car in TrafficSystem.Instance.cars)
+            foreach (var city in TrafficSystem.All)
+            {
+            if (!city.IsActive) continue;
+            foreach (var car in city.cars)
             {
                 if (car == null || passedCars.Contains(car)) continue;
                 Vector3 rel = car.transform.position - p;
@@ -286,6 +289,7 @@ namespace Stunt
                 // Перша машина — нова ланка комбо, наступні в тому ж вілі — лише очки.
                 AwardBonus(Trick.TrafficWeave, trafficWeavePoints, weaveCount == 1,
                     weaveCount > 1 ? $"Вілі між машинами ×{weaveCount}!  +{trafficWeavePoints}" : null);
+            }
             }
         }
 

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -66,22 +67,19 @@ namespace Stunt.EditorTools
             SetupRenderQuality();
             SetupSkyAndSun();
             BuildParkingLot();
-            var traffic = BuildCity();
+            SceneOptimizer.ResetCombinedAssets();
+            var cities = BuildWorld(out var worldSpawns);
             var bike = BuildBike(new[] { scooter, pitBike, electro, scooterDual, pit190, eMini, eVolt }, new Vector3(-50f, 0f, 0f), 90f);
-            traffic.bike = bike;
+            foreach (var c in cities) c.bike = bike;
             var spawns = bike.gameObject.AddComponent<SpawnSelector>();
             spawns.bike = bike;
-            spawns.points = new[]
+            var points = new List<SpawnSelector.SpawnPoint>
             {
                 new SpawnSelector.SpawnPoint { name = "Парковка", position = new Vector3(-50f, 0f, 0f), yaw = 90f },
-                // Права смуга вулиці, що веде на північ між перехрестями (1,0) і (1,1).
-                new SpawnSelector.SpawnPoint
-                {
-                    name = "Місто",
-                    position = traffic.Node(1, 0) + new Vector3(traffic.laneOffset, 0f, traffic.roadWidth * 0.5f + 12f),
-                    yaw = 0f,
-                },
             };
+            // Порядок = Progress.Places: місто, Східне, Північне, Західне, ліс.
+            foreach (var w in worldSpawns) points.Add(new SpawnSelector.SpawnPoint { name = w.name, position = w.position, yaw = w.yaw });
+            spawns.points = points.ToArray();
             var cam = SetupCamera(bike);
             BuildHud(bike);
             var menu = new GameObject("MainMenu").AddComponent<MainMenu>();
@@ -105,15 +103,18 @@ namespace Stunt.EditorTools
         /// <summary>Злиття статичної геометрії, тіні дрібниці, інстансинг матеріалів.</summary>
         static void OptimizeScene()
         {
-            var city = GameObject.Find("City");
-            if (city != null)
+            foreach (var marker in Object.FindObjectsByType<CityMarker>(FindObjectsSortMode.None))
             {
-                var blocks = city.transform.Find("Blocks");
+                var city = marker.transform;
+                var blocks = city.Find("Blocks");
                 if (blocks != null)
-                    foreach (Transform b in blocks) SceneOptimizer.CombineStatic(b, "Block");
-                SceneOptimizer.CombineStatic(city.transform, "City",
+                    foreach (Transform b in blocks) SceneOptimizer.CombineStatic(b, city.name + "_Block");
+                SceneOptimizer.CombineStatic(city, city.name,
                     skip: r => r.name == "Lens" || (blocks != null && r.transform.IsChildOf(blocks)));
             }
+            var highways = GameObject.Find("Highways");
+            if (highways != null)
+                foreach (Transform h in highways.transform) SceneOptimizer.CombineStatic(h, "Highway");
             var parking = GameObject.Find("ParkingLot");
             if (parking != null) SceneOptimizer.CombineStatic(parking.transform, "Parking");
             SceneOptimizer.EnableInstancing(MaterialsDir);
@@ -271,9 +272,6 @@ namespace Stunt.EditorTools
             var ground = Cube("Asphalt", root, new Vector3(0f, -0.5f, 0f), new Vector3(sizeX, 1f, sizeZ), asphalt, true);
             ground.isStatic = true;
             Tile(ground, 3.5f);
-            var lawn = Cube("Grass", root, new Vector3(0f, -0.52f, 150f), new Vector3(1000f, 1f, 1000f), grass, true);
-            lawn.isStatic = true;
-            Tile(lawn, 5f);
 
             // Бетонні блоки біля східного краю — перешкоди для трюків.
             var barrier = PolyHavenSetup.Prefab("RoadBarrier");

@@ -16,6 +16,14 @@ namespace Stunt
     public class TrafficSystem : MonoBehaviour
     {
         public static TrafficSystem Instance { get; private set; }
+        /// <summary>Усі міста світу.</summary>
+        public static readonly List<TrafficSystem> All = new List<TrafficSystem>();
+
+        [Header("Сон міста, коли гравець далеко")]
+        public GameObject carsRoot, pedsRoot;
+        [Tooltip("Далі цієї відстані від центру міста машини й пішоходи не рахуються (оптимізація).")]
+        public float activeRadius = 520f;
+        public bool IsActive { get; private set; } = true;
 
         [Header("Сітка доріг")]
         [Tooltip("Центр перехрестя (0, 0) — південно-західний кут міста.")]
@@ -48,17 +56,35 @@ namespace Stunt
 
         void Awake()
         {
-            Instance = this;
+            if (Instance == null) Instance = this;
+            All.Add(this);
         }
 
         void OnDestroy()
         {
-            if (Instance == this) Instance = null;
+            All.Remove(this);
+            if (Instance == this) Instance = All.Count > 0 ? All[0] : null;
+        }
+
+        public Vector3 Center => (Node(0, 0) + Node(nx - 1, nz - 1)) * 0.5f;
+
+        /// <summary>Гравець поруч — місто живе; далеко — машини й пішоходи вимкнені.</summary>
+        void UpdateSleep()
+        {
+            if (bike == null) return;
+            Vector3 d = bike.transform.position - Center;
+            d.y = 0f;
+            bool near = d.magnitude < activeRadius;
+            if (near == IsActive) return;
+            IsActive = near;
+            if (carsRoot != null) carsRoot.SetActive(near);
+            if (pedsRoot != null) pedsRoot.SetActive(near);
         }
 
         void Update()
         {
-            if (lights == null) return;
+            UpdateSleep();
+            if (lights == null || !IsActive) return;
             foreach (var l in lights)
             {
                 if (l == null) continue;

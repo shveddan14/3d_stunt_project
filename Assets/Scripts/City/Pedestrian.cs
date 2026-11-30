@@ -14,6 +14,9 @@ namespace Stunt
     [RequireComponent(typeof(Rigidbody))]
     public class Pedestrian : MonoBehaviour
     {
+        [Tooltip("Місто, до якого належить пішохід.")]
+        public TrafficSystem system;
+
         [Header("Старт (задає генератор)")]
         public int startBi, startBj, startSx = 1, startSz = 1;
         [Range(0f, 1f)] public float startProgress;
@@ -67,7 +70,7 @@ namespace Stunt
 
         void Start()
         {
-            sys = TrafficSystem.Instance;
+            sys = system != null ? system : TrafficSystem.Instance;
             rb = GetComponent<Rigidbody>();
             col = GetComponent<CapsuleCollider>();
             rb.isKinematic = true;
