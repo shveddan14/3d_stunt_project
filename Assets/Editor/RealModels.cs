@@ -544,14 +544,15 @@ namespace Stunt.EditorTools
 
         // ================================================================ Дерева
 
-        static Mesh[] treeMeshes;
+        static Mesh[] treeMeshes, treeLodMeshes;
         static Material[] treeMats;
 
         /// <summary>Дерево: вигнутий стовбур, гілки, крона з листяних «пучків» (картки з текстурою листя).</summary>
         static void EnsureTrees()
         {
-            if (treeMeshes != null && treeMeshes[0] != null) return;
+            if (treeMeshes != null && treeMeshes[0] != null && treeLodMeshes != null && treeLodMeshes[0] != null) return;
             treeMeshes = new Mesh[3];
+            treeLodMeshes = new Mesh[3];
             for (int v = 0; v < 3; v++)
             {
                 var rng = new System.Random(500 + v);
@@ -578,21 +579,34 @@ namespace Stunt.EditorTools
                 Vector3 crownCenter = trunk[3] - Vector3.up * 0.3f;
                 kit.Add(LeafCards(clusters, crownCenter, rng), leafMat);
                 treeMeshes[v] = SaveMesh(kit.Build("Tree" + v, out treeMats), "Tree" + v);
+
+                // Далека версія: простий стовбур і кілька великих листяних карток (у ~15 разів менше трикутників).
+                var lod = new MeshKit();
+                lod.Add(Geo.Tube(new[] { trunk[0], trunk[2] }, new[] { 0.2f, 0.11f }, 5, false), barkMat);
+                var big = new List<Vector3>();
+                for (int b = 0; b < 4; b++)
+                {
+                    float a = b / 4f * Mathf.PI * 2f;
+                    big.Add(crownCenter + new Vector3(Mathf.Cos(a) * 1.1f, 0.3f + (b % 2) * 0.6f, Mathf.Sin(a) * 1.1f));
+                }
+                big.Add(crownCenter + Vector3.up * 1.2f);
+                lod.Add(LeafCards(big, crownCenter, new System.Random(900 + v), 3, 3.2f), leafMat);
+                treeLodMeshes[v] = SaveMesh(lod.Build("TreeLod" + v, out _), "TreeLod" + v);
             }
         }
 
         /// <summary>Пучки листя: схрещені картки; нормалі — від центру крони (м'яке «об'ємне» освітлення).</summary>
-        static Mesh LeafCards(List<Vector3> clusters, Vector3 crownCenter, System.Random rng)
+        static Mesh LeafCards(List<Vector3> clusters, Vector3 crownCenter, System.Random rng, int cardsPer = 10, float sizeMul = 1f)
         {
             var v = new List<Vector3>();
             var n = new List<Vector3>();
             var uv = new List<Vector2>();
             var tri = new List<int>();
             foreach (var c in clusters)
-                for (int k = 0; k < 10; k++)
+                for (int k = 0; k < cardsPer; k++)
                 {
                     var rot = Quaternion.Euler((float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 360f);
-                    float size = 1.7f + (float)rng.NextDouble() * 0.9f;
+                    float size = (1.7f + (float)rng.NextDouble() * 0.9f) * sizeMul;
                     Vector3 center = c + new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f) * 1.2f;
                     int s = v.Count;
                     Vector3 ax = rot * Vector3.right * size * 0.5f, ay = rot * Vector3.up * size * 0.5f;

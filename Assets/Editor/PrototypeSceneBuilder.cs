@@ -80,6 +80,7 @@ namespace Stunt.EditorTools
             // Порядок = Progress.Places: місто, Східне, Північне, Західне, ліс.
             foreach (var w in worldSpawns) points.Add(new SpawnSelector.SpawnPoint { name = w.name, position = w.position, yaw = w.yaw });
             spawns.points = points.ToArray();
+            BuildWorldMap(cities, worldSpawns);
             var cam = SetupCamera(bike);
             BuildHud(bike);
             var menu = new GameObject("MainMenu").AddComponent<MainMenu>();

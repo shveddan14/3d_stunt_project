@@ -92,7 +92,7 @@ namespace Stunt
 
         void OnGUI()
         {
-            if (bike == null || scoring == null || MainMenu.IsOpen) return;
+            if (bike == null || scoring == null || MainMenu.IsOpen || MapHUD.BigOpen) return;
             float s = Mathf.Max(0.6f, Screen.height / 1080f);
             if (!Mathf.Approximately(s, lastScale) || scoreNum == null) BuildStyles(s);
 
@@ -325,7 +325,7 @@ namespace Stunt
         static readonly string[,] Chips =
         {
             { "Ctrl", "ривок" }, { "W", "газ" }, { "S", "заднє гальмо" }, { "Space", "стопі" }, { "A D", "поворот" },
-            { "E", "підніжки" }, { "R", "респавн" }, { "T", "локація" }, { "Esc", "меню" }, { "H", "сховати" },
+            { "E", "підніжки" }, { "R", "респавн" }, { "M", "карта" }, { "Esc", "меню" }, { "H", "сховати" },
         };
 
         void DrawControls(float s)

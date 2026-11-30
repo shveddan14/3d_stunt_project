@@ -97,6 +97,7 @@ namespace Stunt
             var kb = Keyboard.current;
             var pad = Gamepad.current;
             bool esc = (kb != null && kb.escapeKey.wasPressedThisFrame) || (pad != null && pad.startButton.wasPressedThisFrame);
+            if (!IsOpen && (MapHUD.BigOpen || MapHUD.ConsumedEscThisFrame)) esc = false; // Esc закриває карту, а не відкриває меню
             if (!IsOpen)
             {
                 if (esc) Open();
