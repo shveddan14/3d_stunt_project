@@ -379,8 +379,9 @@ namespace Stunt.EditorTools
                 Vector3 w = ToWorld(x / (res - 1f), y / (res - 1f));
                 float d = Dist(w);
                 float flat = SStep(35f, 80f, d);
-                float hills = (Mathf.PerlinNoise(w.x * 0.006f + 11f, w.z * 0.006f + 7f) * 0.7f + Mathf.PerlinNoise(w.x * 0.02f, w.z * 0.02f) * 0.3f) * 14f * Blob(w);
-                float roll = Mathf.PerlinNoise(w.x * 0.004f + 3f, w.z * 0.004f + 8f) * 2.5f;
+                // Плавні пагорби: довгі пологі хвилі (без дрібних горбиків).
+                float hills = (Mathf.PerlinNoise(w.x * 0.0038f + 11f, w.z * 0.0038f + 7f) * 0.8f + Mathf.PerlinNoise(w.x * 0.009f, w.z * 0.009f) * 0.2f) * 12f * Blob(w);
+                float roll = Mathf.PerlinNoise(w.x * 0.003f + 3f, w.z * 0.003f + 8f) * 2f;
                 hts[y, x] = Mathf.Max(0f, (hills + roll) * flat) / size.y;
             }
             // Стежки: згладжують рельєф; трамплін кожні ~70 м (не біля траси).
@@ -401,14 +402,29 @@ namespace Stunt.EditorTools
                         for (int dx = -1; dx <= 1; dx++)
                             hts[cz + dz, cx + dx] = Mathf.Lerp(hts[cz + dz, cx + dx], baseH, 0.4f);
                         float phase = along % 70f;
-                        if (phase > 54f && phase < 66f && Dist(p) > 40f)
+                        if (phase > 52f && phase < 66f && Dist(p) > 40f)
                         {
-                            float add = (phase - 54f) / 12f * 1.6f / size.y;
+                            // Трамплін: плавний розгін угору (S-крива), обрив у кінці.
+                            float r01 = (phase - 52f) / 14f;
+                            float add = r01 * r01 * (3f - 2f * r01) * 1.5f / size.y;
                             for (int dz = -1; dz <= 1; dz++)
                             for (int dx = -1; dx <= 1; dx++)
                                 hts[cz + dz, cx + dx] = Mathf.Max(hts[cz + dz, cx + dx], baseH + add);
                         }
                     }
+                }
+            }
+            // Згладжування рельєфу (два проходи) — схили без різких зламів.
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var tmp = (float[,])hts.Clone();
+                for (int y = 1; y < res - 1; y++)
+                for (int x = 1; x < res - 1; x++)
+                {
+                    float sum = 0f;
+                    for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++) sum += tmp[y + dy, x + dx];
+                    hts[y, x] = sum / 9f;
                 }
             }
             data.SetHeights(0, 0, hts);

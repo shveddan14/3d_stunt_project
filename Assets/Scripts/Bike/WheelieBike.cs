@@ -123,6 +123,9 @@ namespace Stunt
         bool contactRear, contactFront;
         bool hasGroundSample;
         float terrainPitch;
+        float terrainRoll;     // нахил убік на косогорі, градуси
+        float groundSlope;     // кут схилу вздовж байка, градуси (+ — вгору)
+        bool slopeValid;
         float surfaceGrip = 1f;
 
         // Частини активної моделі.
@@ -361,7 +364,12 @@ namespace Stunt
             rb.MoveRotation(Quaternion.Euler(0f, yaw, 0f));
             Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             Vector3 right = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
-            rb.linearVelocity = fwd * Speed + right * Slip + Vector3.up * rb.linearVelocity.y + pivotVelocity;
+            // Рух уздовж схилу: на землі вертикальна швидкість іде за нахилом (плавно вгору/вниз гори,
+            // а з гребеня чи трампліна байк злітає з цією швидкістю).
+            float vy = rb.linearVelocity.y;
+            if (Grounded && slopeValid)
+                vy = Mathf.Lerp(vy, Speed * Mathf.Tan(groundSlope * Mathf.Deg2Rad), 1f - Mathf.Exp(-10f * dt));
+            rb.linearVelocity = fwd * Speed + right * Slip + Vector3.up * vy + pivotVelocity;
             pivotVelocity = Vector3.zero;
         }
 
@@ -389,11 +397,23 @@ namespace Stunt
                 hasGroundSample = true;
             }
 
-            // Нахил дороги вздовж байка (лежачі поліцейські, бордюри), коли стоїть на обох колесах.
-            float target = Mathf.Abs(Pitch) < 0.01f && hitR && hitF
-                ? Mathf.Atan2(groundFront - groundRear, profile.wheelbase) * Mathf.Rad2Deg
-                : 0f;
-            terrainPitch = Mathf.Lerp(terrainPitch, target, 1f - Mathf.Exp(-20f * dt));
+            // Схил уздовж байка: з висот землі під обома осями (працює і на горбах, і на лежачих поліцейських,
+            // і у вілі — переднє колесо в повітрі, а земля під ним однаково відома).
+            bool nearGround = hitR && pos.y - groundRear < 0.6f;
+            slopeValid = hitR && hitF && nearGround;
+            groundSlope = slopeValid ? Mathf.Clamp(Mathf.Atan2(groundFront - groundRear, profile.wheelbase) * Mathf.Rad2Deg, -40f, 40f) : groundSlope;
+            if (slopeValid)
+                terrainPitch = Mathf.Lerp(terrainPitch, groundSlope, 1f - Mathf.Exp(-14f * dt));
+            else
+                terrainPitch = Mathf.MoveTowards(terrainPitch, 0f, 25f * dt); // у польоті повільно вирівнюється
+
+            // Косогір: земля ліворуч і праворуч від байка.
+            Vector3 rightV = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+            float side = 0f;
+            if (nearGround && CastGround(pos + rightV * 0.35f + Vector3.up * top, out float hRight, out _)
+                && CastGround(pos - rightV * 0.35f + Vector3.up * top, out float hLeft, out _))
+                side = Mathf.Clamp(Mathf.Atan2(hRight - hLeft, 0.7f) * Mathf.Rad2Deg, -25f, 25f);
+            terrainRoll = Mathf.Lerp(terrainRoll, side, 1f - Mathf.Exp(-10f * dt));
         }
 
         bool CastGround(Vector3 from, out float height, out float grip)
@@ -465,15 +485,17 @@ namespace Stunt
             float riseR = (groundRear - prevGroundRear) / dt;
             if (State == BikeState.Riding && Speed > 2f)
             {
-                if (frontDown && Pitch >= -0.01f && riseF > 0.4f && riseF < 20f)
+                // Лише РІЗКА різниця між колесами (перешкода), а не рівний підйом гори.
+                float relF = riseF - riseR, relR = riseR - riseF;
+                if (frontDown && Pitch >= -0.01f && relF > 0.4f && riseF < 20f)
                 {
                     Pitch = Mathf.Max(Pitch, 0.05f);
-                    PitchVelocity += riseF * p.bumpKick;
+                    PitchVelocity += relF * p.bumpKick;
                 }
-                else if (rearDown && Pitch <= 0.01f && riseR > 0.4f && riseR < 20f)
+                else if (rearDown && Pitch <= 0.01f && relR > 0.4f && riseR < 20f)
                 {
                     Pitch = Mathf.Min(Pitch, -0.05f);
-                    PitchVelocity -= riseR * p.bumpKick * 0.6f;
+                    PitchVelocity -= relR * p.bumpKick * 0.6f;
                 }
             }
         }
@@ -509,8 +531,10 @@ namespace Stunt
             if (rearDown) decel += input.RearBrake * p.rearBrakeDecel;
             if (frontOnGround)
                 decel += input.FrontBrake * (InStoppie ? p.stoppieBrakeDecel : p.frontBrakeDecel);
+            // Гора: вгору гравітація гальмує, вниз — розганяє.
+            float slopeAccel = Grounded && slopeValid ? -G * Mathf.Sin(groundSlope * Mathf.Deg2Rad) : 0f;
             float oldSpeed = Speed;
-            Speed = Mathf.Max(0f, Speed + (accel - decel) * dt);
+            Speed = Mathf.Max(0f, Speed + (accel - decel + slopeAccel) * dt);
             if (Speed < 0.05f && input.Throttle < 0.01f) Speed = 0f;
             // Присідання задньої підвіски від розгону (лише візуально).
             squat = Mathf.Lerp(squat, Mathf.Clamp((Speed - oldSpeed) / dt / p.maxAccel, -1f, 1f), 1f - Mathf.Exp(-6f * dt));
@@ -735,6 +759,8 @@ namespace Stunt
             }
         }
 
+        public CrashKind LastCrash { get; private set; }
+
         public void Crash() => Crash(CrashKind.Impact);
 
         /// <summary>
@@ -745,6 +771,7 @@ namespace Stunt
         {
             if (State == BikeState.Crashed) return;
             State = BikeState.Crashed;
+            LastCrash = kind;
             InBurnout = false;
             if (burnoutSmoke != null)
             {
@@ -860,7 +887,7 @@ namespace Stunt
                 wobble = (Mathf.Sin(wobblePhase) * 2.5f + Mathf.Sin(wobblePhase * 2.7f) * 1.2f) * nervous;
             }
             float slide = Mathf.Clamp(Slip * 4f, -15f, 15f);
-            float targetRoll = -(Lean + wobble) + slide;
+            float targetRoll = -(Lean + wobble) + slide + terrainRoll;
             roll = Mathf.Lerp(roll, targetRoll, 1f - Mathf.Exp(-12f * dt));
             if (rollPivot != null) rollPivot.localRotation = Quaternion.Euler(0f, 0f, roll);
 
