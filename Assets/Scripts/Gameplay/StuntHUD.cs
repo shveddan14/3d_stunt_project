@@ -3,9 +3,12 @@ using UnityEngine;
 namespace Stunt
 {
     /// <summary>
-    /// Простий HUD прототипу на IMGUI: очки, поточне вілі, рекорди, швидкість
-    /// і вертикальний індикатор кута з зеленою зоною балансу.
-    /// Для справжньої гри замінимо на UI Toolkit.
+    /// Ігровий інтерфейс у стилі меню (той самий шрифт, хром, пігулки):
+    ///  • зліва вгорі — очки, бали, рекорди;
+    ///  • по центру вгорі — комбо: великий множник, очки, ланцюжок трюків, час до наступного трюку;
+    ///  • зліва внизу — спідометр (і передача з обертами для пітбайка);
+    ///  • справа — шкала кута з зонами балансу для вілі (вгору) і стопі (вниз);
+    ///  • по центру — повідомлення з анімацією; знизу — компактні підказки клавіш (H — сховати).
     /// </summary>
     public class StuntHUD : MonoBehaviour
     {
@@ -20,13 +23,14 @@ namespace Stunt
         bool messageGood;
         float messageTime;
 
-        GUIStyle big, normal, small, center;
         float lastScale = -1f;
+        GUIStyle scoreNum, label, smallGrey, multStyle, comboNum, chainStyle, speedNum, unit, msgBig, msgSmall, chipKey, chipText, gaugeText, trickNow;
+        float shownScore;
 
-        static readonly Color Green = new Color(0.25f, 0.85f, 0.35f);
-        static readonly Color Yellow = new Color(0.95f, 0.8f, 0.2f);
+        static readonly Color Green = new Color(0.3f, 0.88f, 0.4f);
+        static readonly Color Yellow = new Color(0.98f, 0.8f, 0.25f);
         static readonly Color Red = new Color(0.96f, 0.22f, 0.17f);
-        static readonly Color Back = new Color(0.05f, 0.05f, 0.06f, 0.62f);
+        static readonly Color Panel = new Color(0.03f, 0.03f, 0.04f, 0.42f);
 
         void OnEnable()
         {
@@ -48,7 +52,7 @@ namespace Stunt
         {
             message = text;
             messageGood = good;
-            messageTime = Time.time;
+            messageTime = Time.unscaledTime;
         }
 
         void Update()
@@ -62,191 +66,290 @@ namespace Stunt
             showControls = GameSettings.Hints;
             if (kb != null && kb.f3Key.wasPressedThisFrame) showFps = !showFps;
             fpsSmooth = Mathf.Lerp(fpsSmooth, 1f / Mathf.Max(1e-4f, Time.unscaledDeltaTime), 0.05f);
+            if (scoring != null)
+                shownScore = Mathf.MoveTowards(shownScore, scoring.TotalScore, Mathf.Max(50f, Mathf.Abs(scoring.TotalScore - shownScore) * 4f) * Time.unscaledDeltaTime);
         }
 
         void BuildStyles(float s)
         {
             lastScale = s;
-            // Той самий стиль, що й у меню: масивний шрифт для чисел і повідомлень.
-            big = new GUIStyle(GUI.skin.label) { font = UiKit.Heavy, fontStyle = UiKit.HeavyFS, fontSize = Mathf.RoundToInt(32 * s) };
-            normal = new GUIStyle(GUI.skin.label) { font = UiKit.Body, fontSize = Mathf.RoundToInt(20 * s), fontStyle = FontStyle.Bold };
-            small = new GUIStyle(GUI.skin.label) { font = UiKit.Body, fontSize = Mathf.RoundToInt(15 * s) };
-            center = new GUIStyle(big) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(30 * s) };
-            foreach (var st in new[] { big, normal, small, center }) st.normal.textColor = Color.white;
+            var fs = UiKit.HeavyFS;
+            scoreNum = UiKit.Style(UiKit.Heavy, 58 * s, Color.white, fs);
+            label = UiKit.Style(UiKit.Body, 17 * s, UiKit.Grey, FontStyle.Bold);
+            smallGrey = UiKit.Style(UiKit.Body, 16 * s, UiKit.Grey);
+            multStyle = UiKit.Style(UiKit.Heavy, 78 * s, Color.white, fs, TextAnchor.MiddleRight);
+            comboNum = UiKit.Style(UiKit.Heavy, 44 * s, Color.white, fs, TextAnchor.MiddleLeft);
+            chainStyle = UiKit.Style(UiKit.Body, 20 * s, new Color(1f, 1f, 1f, 0.85f), FontStyle.Bold, TextAnchor.MiddleCenter);
+            trickNow = UiKit.Style(UiKit.Heavy, 26 * s, Yellow, fs, TextAnchor.MiddleCenter);
+            speedNum = UiKit.Style(UiKit.Heavy, 80 * s, Color.white, fs, TextAnchor.LowerLeft);
+            unit = UiKit.Style(UiKit.Body, 20 * s, UiKit.Grey, FontStyle.Bold, TextAnchor.LowerLeft);
+            msgBig = UiKit.Style(UiKit.Heavy, 44 * s, Color.white, fs, TextAnchor.MiddleCenter);
+            msgSmall = UiKit.Style(UiKit.Body, 22 * s, new Color(1f, 1f, 1f, 0.85f), FontStyle.Bold, TextAnchor.MiddleCenter);
+            chipKey = UiKit.Style(UiKit.Heavy, 15 * s, new Color(0.08f, 0.08f, 0.09f), fs, TextAnchor.MiddleCenter);
+            chipText = UiKit.Style(UiKit.Body, 15 * s, new Color(1f, 1f, 1f, 0.85f), FontStyle.Bold, TextAnchor.MiddleLeft);
+            gaugeText = UiKit.Style(UiKit.Heavy, 20 * s, Color.white, fs, TextAnchor.MiddleCenter);
         }
 
         void OnGUI()
         {
             if (bike == null || scoring == null || MainMenu.IsOpen) return;
             float s = Mathf.Max(0.6f, Screen.height / 1080f);
-            if (!Mathf.Approximately(s, lastScale) || big == null) BuildStyles(s);
+            if (!Mathf.Approximately(s, lastScale) || scoreNum == null) BuildStyles(s);
 
-            DrawStats(s);
+            DrawScore(s);
+            DrawCombo(s);
+            DrawSpeedo(s);
             DrawAngleGauge(s);
             DrawMessage(s);
             if (showControls) DrawControls(s);
             if (showFps)
             {
-                var r = new Rect(Screen.width - 150 * s, Screen.height - 50 * s, 130 * s, 34 * s);
-                Box(r);
-                GUI.Label(r, $"{fpsSmooth:0} FPS", new GUIStyle(normal) { alignment = TextAnchor.MiddleCenter });
+                string f = $"{fpsSmooth:0} FPS";
+                float w = UiKit.PillWidth(f, chipText, s);
+                var r = new Rect(Screen.width - w - 24 * s, Screen.height - 48 * s, w, 32 * s);
+                UiKit.PillFill(r, Panel);
+                GUI.Label(r, f, new GUIStyle(chipText) { alignment = TextAnchor.MiddleCenter });
             }
         }
 
-        void DrawStats(float s)
+        // ------------------------------------------------------------ Очки
+
+        void DrawScore(float s)
         {
-            float x = 24 * s, y = 20 * s, w = 430 * s;
-            Box(new Rect(x - 10 * s, y - 8 * s, w, 250 * s));
+            float x = 32 * s, y = 22 * s;
+            UiKit.CardFill(new Rect(x - 16 * s, y - 10 * s, 380 * s, 150 * s), Panel);
+            GUI.Label(new Rect(x, y, 300 * s, 22 * s), "ОЧКИ", label);
+            UiKit.Chrome(new Rect(x - 2 * s, y + 14 * s, 360 * s, 70 * s), Mathf.RoundToInt(shownScore).ToString("N0").Replace(',', ' '), scoreNum, s);
+            y += 92 * s;
 
-            GUI.Label(new Rect(x, y, w, 44 * s), $"Очки: {scoring.TotalScore}", big);
-            GUI.color = Yellow;
-            GUI.Label(new Rect(x, y + 10 * s, w - 30 * s, 30 * s), $"Бали: {Progress.Credits}", new GUIStyle(normal) { alignment = TextAnchor.UpperRight });
-            GUI.color = Color.white;
-            y += 48 * s;
-            GUI.Label(new Rect(x, y, w, 30 * s), $"{bike.profile.displayName} · {bike.SpeedKmh:0} км/год", normal);
-            y += 34 * s;
-            if (bike.profile.hasClutch) DrawDrivetrain(new Rect(x, y - 4 * s, w - 30 * s, 22 * s), s);
+            string cr = $"Бали  {Progress.Credits:N0}".Replace(',', ' ');
+            var cs = new GUIStyle(chipText) { alignment = TextAnchor.MiddleCenter };
+            cs.normal.textColor = Yellow;
+            float cw = UiKit.PillWidth(cr, cs, s);
+            var crr = new Rect(x - 2 * s, y, cw, 30 * s);
+            UiKit.PillFill(crr, new Color(0f, 0f, 0f, 0.4f));
+            UiKit.PillOutline(crr, new Color(Yellow.r, Yellow.g, Yellow.b, 0.45f));
+            GUI.Label(crr, cr, cs);
+            GUI.Label(new Rect(crr.xMax + 12 * s, y + 5 * s, 240 * s, 22 * s),
+                $"рекорд {scoring.BestDistance:0.0} м · комбо {scoring.BestCombo:N0}".Replace(',', ' '), smallGrey);
+        }
 
+        // ------------------------------------------------------------ Комбо
+
+        void DrawCombo(float s)
+        {
+            float cx = Screen.width * 0.5f, y = 30 * s;
             if (scoring.ComboActive)
             {
-                GUI.color = Yellow;
-                int shown = Mathf.RoundToInt(scoring.ComboPoints);
-                GUI.Label(new Rect(x, y, w, 30 * s),
-                    scoring.Multiplier > 1 ? $"КОМБО ×{scoring.Multiplier}:  {shown}" : $"Трюк:  +{shown}", normal);
-                GUI.color = Color.white;
-                y += 30 * s;
-                var chainStyle = new GUIStyle(small) { wordWrap = true };
-                GUI.Label(new Rect(x, y, w - 20 * s, 40 * s), scoring.ChainText, chainStyle);
+                int pts = Mathf.RoundToInt(scoring.ComboPoints);
+                // Множник (×N) хромом зліва від центру, очки — справа.
+                string m = $"×{scoring.Multiplier}";
+                var mr = new Rect(cx - 260 * s, y, 250 * s, 90 * s);
+                if (scoring.Multiplier > 1) UiKit.Chrome(mr, m, multStyle, s);
+                var cs = new GUIStyle(comboNum);
+                cs.normal.textColor = scoring.Multiplier > 1 ? Yellow : Color.white;
+                UiKit.Shadowed(new Rect(scoring.Multiplier > 1 ? cx + 4 * s : cx - 80 * s, y + 6 * s, 320 * s, 80 * s),
+                    $"+{pts:N0}".Replace(',', ' '), cs, s);
+                y += 96 * s;
 
-                // Смужка часу на наступний трюк.
+                UiKit.Shadowed(new Rect(cx - 400 * s, y, 800 * s, 28 * s), scoring.ChainText, chainStyle, s);
+                y += 34 * s;
+
+                // Скільки часу лишилось на наступний трюк — пігулка, що скорочується до центру.
                 if (scoring.GapProgress > 0f)
                 {
-                    var bar = new Rect(x, y + 34 * s, (w - 30 * s) * (1f - scoring.GapProgress), 4 * s);
-                    GUI.color = Yellow;
-                    GUI.DrawTexture(bar, Texture2D.whiteTexture);
-                    GUI.color = Color.white;
+                    float full = 320 * s, w = full * (1f - scoring.GapProgress);
+                    UiKit.PillFill(new Rect(cx - full * 0.5f, y, full, 8 * s), new Color(0f, 0f, 0f, 0.35f));
+                    UiKit.PillFill(new Rect(cx - w * 0.5f, y, Mathf.Max(8 * s, w), 8 * s), Yellow);
                 }
+                y += 18 * s;
             }
-            else
+
+            // Поточний трюк зараз (вілі — з відстанню, 12 годин — з часом).
+            string now = null;
+            if (bike.InWheelie && bike.State == BikeState.Riding)
+                now = bike.AtTwelveOClock ? $"12 ГОДИН · {scoring.CurrentTwelveOClock:0.0} с" : $"ВІЛІ · {scoring.CurrentWheelieDistance:0.0} м";
+            else if (bike.InStoppie) now = "СТОПІ";
+            else if (bike.InBurnout) now = "БЕРНАУТ";
+            if (now != null)
             {
-                GUI.Label(new Rect(x, y, w, 30 * s), bike.profile.alwaysStanding ? "Стоїш" : bike.Standing ? "Стоїш на підножках" : "Сидиш", normal);
+                float w = UiKit.PillWidth(now, trickNow, s) + 10 * s;
+                var r = new Rect(cx - w * 0.5f, y, w, 40 * s);
+                UiKit.PillFill(r, new Color(0f, 0f, 0f, 0.45f));
+                GUI.Label(r, now, trickNow);
             }
-            y += 68 * s;
-
-            if (bike.InWheelie)
-                GUI.Label(new Rect(x, y - 26 * s, w, 24 * s), $"Вілі: {scoring.CurrentWheelieDistance:0.0} м", small);
-
-            GUI.Label(new Rect(x, y, w, 24 * s), $"Рекорд вілі: {scoring.BestDistance:0.0} м", small);
-            y += 22 * s;
-            GUI.Label(new Rect(x, y, w, 24 * s), $"Найбільше комбо: {scoring.BestCombo}", small);
-            y += 22 * s;
-            GUI.Label(new Rect(x, y, w, 24 * s), $"Найдовше 12 годин: {scoring.BestTwelveOClock:0.0} с", small);
         }
 
-        /// <summary>Передача, оберти і зчеплення (пітбайк). Малюється справа від швидкості.</summary>
-        void DrawDrivetrain(Rect r, float s)
+        // ------------------------------------------------------------ Спідометр
+
+        void DrawSpeedo(float s)
         {
-            // Рядок під швидкістю зайнятий режимом/комбо, тому показуємо праворуч від панелі.
-            var area = new Rect(r.x + r.width + 30 * s, 20 * s, 230 * s, 96 * s);
-            Box(area);
-            string box = bike.profile.clutchControl ? "" : "  · авто";
-            GUI.Label(new Rect(area.x + 12 * s, area.y + 6 * s, 220 * s, 30 * s), $"Передача {bike.Gear}{box}", normal);
-            var bar = new Rect(area.x + 12 * s, area.y + 42 * s, area.width - 24 * s, 14 * s);
-            GUI.color = new Color(1f, 1f, 1f, 0.2f);
-            GUI.DrawTexture(bar, Texture2D.whiteTexture);
-            GUI.color = bike.Rpm01 > 0.9f ? Red : bike.Rpm01 > 0.6f ? Yellow : Green;
-            GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * bike.Rpm01, bar.height), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            if (bike.ClutchIn)
+            float x = 32 * s, bottom = Screen.height - (showControls ? 74 : 26) * s;
+            var p = bike.profile;
+            float panelH = p.hasClutch ? 168 * s : 132 * s;
+            UiKit.CardFill(new Rect(x - 16 * s, bottom - panelH, 300 * s, panelH + 10 * s), Panel);
+
+            float y = bottom - panelH + 14 * s;
+            string mode = p.alwaysStanding ? "стоїш" : bike.Standing ? "на підніжках" : "сидиш";
+            GUI.Label(new Rect(x, y, 280 * s, 22 * s), $"{p.displayName.ToUpperInvariant()} · {mode}", label);
+            y += 20 * s;
+            string spd = $"{bike.SpeedKmh:0}";
+            var sr = new Rect(x - 2 * s, y, 200 * s, 84 * s);
+            UiKit.Shadowed(sr, spd, speedNum, s);
+            float sw = speedNum.CalcSize(new GUIContent(spd)).x;
+            GUI.Label(new Rect(x + sw + 8 * s, y, 100 * s, 72 * s), "км/год", unit);
+            y += 90 * s;
+
+            if (p.hasClutch)
             {
-                GUI.color = Yellow;
-                GUI.Label(new Rect(area.x + 12 * s, area.y + 62 * s, 200 * s, 26 * s), "ЗЧЕПЛЕННЯ", small);
-                GUI.color = Color.white;
+                // Передача в білому колі і сегментна шкала обертів.
+                var gr = new Rect(x, y, 34 * s, 34 * s);
+                UiKit.PillFill(gr, Color.white);
+                GUI.Label(gr, bike.Gear.ToString(), new GUIStyle(gaugeText) { normal = { textColor = new Color(0.08f, 0.08f, 0.09f) } });
+                const int seg = 14;
+                float bx = x + 46 * s, bw = 210 * s, segW = (bw - (seg - 1) * 3 * s) / seg;
+                int lit = Mathf.RoundToInt(bike.Rpm01 * seg);
+                for (int i = 0; i < seg; i++)
+                {
+                    float t = i / (seg - 1f);
+                    Color c = t > 0.85f ? Red : t > 0.6f ? Yellow : Green;
+                    if (i >= lit) c = new Color(1f, 1f, 1f, 0.15f);
+                    UiKit.PillFill(new Rect(bx + i * (segW + 3 * s), y + 9 * s, segW, 16 * s), c);
+                }
+                if (bike.ClutchIn)
+                    GUI.Label(new Rect(bx, y + 26 * s, 200 * s, 20 * s), "ЗЧЕПЛЕННЯ", new GUIStyle(label) { normal = { textColor = Yellow } });
             }
         }
+
+        // ------------------------------------------------------------ Шкала кута
 
         void DrawAngleGauge(float s)
         {
             var p = bike.profile;
             // Шкала від перекидання вперед (стопі, внизу) до перекидання назад (вілі, вгорі).
             float lo = -p.StoppieCrashAngle, hi = p.CrashAngle;
-            float h = 460 * s, w = 34 * s;
-            float x = Screen.width - 120 * s, y = (Screen.height - h) * 0.5f;
+            float h = 400 * s, w = 16 * s;
+            float x = Screen.width - 74 * s, y = (Screen.height - h) * 0.5f + 20 * s;
             float Y(float angle) => y + h - h * ((angle - lo) / (hi - lo));
 
-            Box(new Rect(x - 14 * s, y - 40 * s, w + 90 * s, h + 80 * s));
-            var grey = new Color(0.4f, 0.4f, 0.4f);
+            UiKit.PillFill(new Rect(x - 18 * s, y - 46 * s, w + 36 * s, h + 70 * s), Panel);
+            GUI.Label(new Rect(x - 30 * s, y - 40 * s, w + 60 * s, 24 * s), "КУТ", new GUIStyle(label) { alignment = TextAnchor.MiddleCenter });
 
-            // Вілі (вгору від нуля).
+            // Трек і зони.
+            UiKit.PillFill(new Rect(x, y, w, h), new Color(1f, 1f, 1f, 0.12f));
+            var grey = new Color(1f, 1f, 1f, 0.22f);
             Band(x, w, Y(0f), Y(p.minWheelieAngle), grey);
             Band(x, w, Y(p.minWheelieAngle), Y(p.GreenZoneMin), Yellow);
             Band(x, w, Y(p.GreenZoneMin), Y(p.GreenZoneMax), Green);
             Band(x, w, Y(p.GreenZoneMax), Y(hi), Red);
-            // Стопі (вниз від нуля).
             float sb = p.stoppieBalancePoint;
             Band(x, w, Y(-p.minStoppieAngle), Y(0f), grey);
             Band(x, w, Y(-(sb - 12f)), Y(-p.minStoppieAngle), Yellow);
             Band(x, w, Y(-(sb + 4f)), Y(-(sb - 12f)), Green);
             Band(x, w, Y(lo), Y(-(sb + 4f)), Red);
 
-            // Нуль і точки балансу.
-            GUI.color = Color.white;
-            GUI.DrawTexture(new Rect(x - 4 * s, Y(0f) - 1.5f * s, w + 8 * s, 3 * s), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(x - 4 * s, Y(p.balancePoint) - 1 * s, w + 8 * s, 2 * s), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(x - 4 * s, Y(-sb) - 1 * s, w + 8 * s, 2 * s), Texture2D.whiteTexture);
+            // Нуль.
+            UiKit.Fill(new Rect(x - 6 * s, Y(0f) - 1 * s, w + 12 * s, 2 * s), new Color(1f, 1f, 1f, 0.8f));
 
-            // Поточний кут.
-            float my = Y(Mathf.Clamp(bike.Pitch, lo, hi));
-            GUI.color = Color.black;
-            GUI.DrawTexture(new Rect(x - 10 * s, my - 4 * s, w + 20 * s, 8 * s), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            GUI.DrawTexture(new Rect(x - 8 * s, my - 2 * s, w + 16 * s, 4 * s), Texture2D.whiteTexture);
-
-            GUI.Label(new Rect(x - 6 * s, y - 34 * s, 120 * s, 28 * s), "Кут", normal);
-            GUI.Label(new Rect(x + w + 8 * s, my - 14 * s, 80 * s, 28 * s), $"{Mathf.Abs(bike.Pitch):0}°", normal);
-            GUI.Label(new Rect(x + w + 8 * s, Y(p.balancePoint) - 22 * s, 80 * s, 22 * s), "вілі", small);
-            GUI.Label(new Rect(x + w + 8 * s, Y(-sb) + 2 * s, 80 * s, 22 * s), "стопі", small);
+            // Маркер поточного кута: біла пігулка, а в «зеленій» зоні — зелена підсвітка.
+            float angle = Mathf.Clamp(bike.Pitch, lo, hi);
+            float my = Y(angle);
+            bool inGreen = (bike.Pitch >= p.GreenZoneMin && bike.Pitch <= p.GreenZoneMax) || (bike.Pitch <= -(sb - 12f) && bike.Pitch >= -(sb + 4f));
+            bool danger = bike.Pitch > p.GreenZoneMax || bike.Pitch < -(sb + 4f);
+            var mk = new Rect(x - 10 * s, my - 6 * s, w + 20 * s, 12 * s);
+            UiKit.PillFill(new Rect(mk.x - 2 * s, mk.y - 2 * s, mk.width + 4 * s, mk.height + 4 * s), new Color(0f, 0f, 0f, 0.6f));
+            UiKit.PillFill(mk, inGreen ? Green : danger ? Red : Color.white);
+            if (Mathf.Abs(bike.Pitch) > 1f)
+            {
+                string a = $"{Mathf.Abs(bike.Pitch):0}°";
+                float aw = UiKit.PillWidth(a, gaugeText, s);
+                var ar = new Rect(x - aw - 22 * s, my - 15 * s, aw, 30 * s);
+                UiKit.PillFill(ar, new Color(0f, 0f, 0f, 0.55f));
+                GUI.Label(ar, a, gaugeText);
+            }
         }
 
         static void Band(float x, float w, float yBottom, float yTop, Color c)
         {
             if (yBottom <= yTop) return;
-            GUI.color = c;
-            GUI.DrawTexture(new Rect(x, yTop, w, yBottom - yTop), Texture2D.whiteTexture);
-            GUI.color = Color.white;
+            UiKit.Fill(new Rect(x + 2, yTop, w - 4, yBottom - yTop), c);
         }
+
+        // ------------------------------------------------------------ Повідомлення
 
         void DrawMessage(float s)
         {
+            bool crashed = bike.State == BikeState.Crashed;
+            if (crashed)
+            {
+                // Падіння — велике червоне повідомлення, поки гравець не респавниться.
+                float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 4f);
+                var st = new GUIStyle(msgBig) { fontSize = Mathf.RoundToInt(64 * s) };
+                st.normal.textColor = new Color(Red.r, Red.g, Red.b, pulse);
+                UiKit.Shadowed(new Rect(0, Screen.height * 0.3f, Screen.width, 80 * s), "ПЕРЕКИНУВСЯ!", st, s);
+                string hint = "R — респавн";
+                float hw = UiKit.PillWidth(hint, msgSmall, s) + 10 * s;
+                var hr = new Rect((Screen.width - hw) * 0.5f, Screen.height * 0.3f + 90 * s, hw, 42 * s);
+                UiKit.PillFill(hr, Color.white);
+                GUI.Label(hr, hint, new GUIStyle(msgSmall) { normal = { textColor = new Color(0.08f, 0.08f, 0.09f) } });
+                if (!messageGood && !string.IsNullOrEmpty(message) && message.Contains("−"))
+                    UiKit.Shadowed(new Rect(0, hr.yMax + 10 * s, Screen.width, 30 * s), message.Split('\n')[0].Replace("Перекинувся!", "Комбо згоріло").Trim(), msgSmall, s);
+                return;
+            }
+
             if (string.IsNullOrEmpty(message)) return;
-            float age = Time.time - messageTime;
-            bool sticky = bike.State == BikeState.Crashed && !messageGood;
-            if (age > 2.5f && !sticky) return;
-            float alpha = sticky ? 1f : Mathf.Clamp01(2.5f - age);
-            var c = messageGood ? Green : Red;
-            c.a = alpha;
-            var r = new Rect(0, Screen.height * 0.16f, Screen.width, 100 * s);
-            GUI.color = new Color(0, 0, 0, 0.6f * alpha);
-            GUI.Label(new Rect(r.x + 2 * s, r.y + 2 * s, r.width, r.height), message, center);
-            GUI.color = c;
-            GUI.Label(r, message, center);
-            GUI.color = Color.white;
+            float age = Time.unscaledTime - messageTime;
+            const float life = 2.4f;
+            if (age > life) return;
+            float alpha = Mathf.Clamp01((life - age) / 0.5f);
+            float pop = 1f + 0.25f * Mathf.Clamp01(1f - age / 0.15f); // короткий «стрибок» на появі
+            var lines = message.Split('\n');
+            var big = new GUIStyle(msgBig) { fontSize = Mathf.RoundToInt(44 * s * pop) };
+            Color c = messageGood ? (lines[0].Contains("РЕКОРД") || lines[0].Contains("Рекорд") ? Yellow : Green) : Red;
+            big.normal.textColor = new Color(c.r, c.g, c.b, alpha);
+            float y = Screen.height * 0.26f;
+            var shadow = new GUIStyle(big);
+            shadow.normal.textColor = new Color(0f, 0f, 0f, 0.6f * alpha);
+            GUI.Label(new Rect(2 * s, y + 3 * s, Screen.width, 60 * s), lines[0], shadow);
+            GUI.Label(new Rect(0, y, Screen.width, 60 * s), lines[0], big);
+            for (int i = 1; i < lines.Length; i++)
+            {
+                var sm = new GUIStyle(msgSmall);
+                sm.normal.textColor = new Color(1f, 1f, 1f, 0.85f * alpha);
+                UiKit.Shadowed(new Rect(0, y + 58 * s + (i - 1) * 30 * s, Screen.width, 30 * s), lines[i], sm, s);
+            }
         }
+
+        // ------------------------------------------------------------ Підказки
+
+        static readonly string[,] Chips =
+        {
+            { "Ctrl", "ривок" }, { "W", "газ" }, { "S", "заднє гальмо" }, { "Space", "стопі" }, { "A D", "поворот" },
+            { "E", "підніжки" }, { "R", "респавн" }, { "T", "локація" }, { "Esc", "меню" }, { "H", "сховати" },
+        };
 
         void DrawControls(float s)
         {
-            string text =
-                "Ctrl / X — ривок (вирвати колесо)      W / RT — газ: піднімає      S / LT — заднє гальмо: опускає\n" +
-                "A D / лівий стік — поворот (у стопі — розворот)      Space / A — переднє гальмо: на швидкості робить стопі\n" +
-                "W + Space на місці — бернаут      E / Y — встати на підножки      R / Back — респавн      H — сховати підказку\n" +
-                "1 2 3 — транспорт      T — інша локація      Esc / Start — меню      F3 — FPS";
-            float w = 1000 * s, h = 98 * s;
-            var r = new Rect((Screen.width - w) * 0.5f, Screen.height - h - 16 * s, w, h);
-            Box(r);
-            var st = new GUIStyle(small) { alignment = TextAnchor.MiddleCenter };
-            GUI.Label(r, text, st);
+            float gap = 18 * s, total = 0f;
+            int n = Chips.GetLength(0);
+            var widths = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float kw = Mathf.Max(30 * s, chipKey.CalcSize(new GUIContent(Chips[i, 0])).x + 16 * s);
+                widths[i] = kw + 6 * s + chipText.CalcSize(new GUIContent(Chips[i, 1])).x;
+                total += widths[i] + (i > 0 ? gap : 0f);
+            }
+            float x = (Screen.width - total) * 0.5f, y = Screen.height - 46 * s;
+            UiKit.PillFill(new Rect(x - 16 * s, y - 7 * s, total + 32 * s, 40 * s), Panel);
+            for (int i = 0; i < n; i++)
+            {
+                float kw = Mathf.Max(30 * s, chipKey.CalcSize(new GUIContent(Chips[i, 0])).x + 16 * s);
+                var kr = new Rect(x, y, kw, 26 * s);
+                UiKit.PillFill(kr, new Color(1f, 1f, 1f, 0.92f));
+                GUI.Label(kr, Chips[i, 0], chipKey);
+                GUI.Label(new Rect(kr.xMax + 6 * s, y, 200 * s, 26 * s), Chips[i, 1], chipText);
+                x += widths[i] + gap;
+            }
         }
-
-        static void Box(Rect r) => UiKit.CardFill(r, Back);
     }
 }
