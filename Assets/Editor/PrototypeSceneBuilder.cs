@@ -17,7 +17,7 @@ namespace Stunt.EditorTools
         const string MaterialsDir = "Assets/Materials";
         const string VehiclesDir = "Assets/Vehicles";
         static Material asphalt, lineWhite, lineYellow, curb, grass, metal, bikeBody, bikeDark, tire, jacket, pants, helmet,
-            pitBody, scooterBody, cone;
+            pitBody, scooterBody, cone, scooterDualBody, pit190Body, bikeMiniBody, bikeVoltBody;
 
         [MenuItem("Stunt/Build Parking Prototype")]
         public static void Build()
@@ -33,6 +33,33 @@ namespace Stunt.EditorTools
             var scooter = LoadOrCreateProfile("Scooter", SetupScooter);
             var pitBike = LoadOrCreateProfile("PitBike", SetupPitBike);
             var electro = LoadOrCreateProfile("ElectroBike", p => p.displayName = "Електробайк");
+            // Різновиди: на основі вже налаштованих профілів, з іншою потужністю, розміром і звуком.
+            var scooterDual = LoadOrCreateVariant("ScooterDual", scooter, p =>
+            {
+                p.maxSpeedKmh = 70f; p.maxAccel = 6f; p.wheelRadius = 0.15f; p.wheelbase = 1.05f;
+                p.wheelieTorque = 300f; p.gravityTorque = 300f; p.popImpulse = 140f;
+                p.groundClearance = 0.15f; p.suspensionTravel = 0.09f; p.bumpKick = 11f;
+                p.motorPitch = 1.25f; p.engineVolume = 0.55f;
+            });
+            var pit190 = LoadOrCreateVariant("PitBike190", pitBike, p =>
+            {
+                p.maxSpeedKmh = 92f; p.maxAccel = 7.5f; p.wheelRadius = 0.34f; p.wheelbase = 1.22f;
+                p.wheelieTorque = 275f; p.gravityTorque = 220f; p.engineVolume = 0.85f;
+            });
+            var eMini = LoadOrCreateVariant("ElectroBikeMini", electro, p =>
+            {
+                p.maxSpeedKmh = 55f; p.maxAccel = 6f; p.wheelRadius = 0.29f; p.wheelbase = 1.04f;
+                p.wheelieTorque = 250f; p.gravityTorque = 215f; p.popImpulse = 100f; p.motorPitch = 1.25f;
+            });
+            var eVolt = LoadOrCreateVariant("ElectroBikeVolt", electro, p =>
+            {
+                p.maxSpeedKmh = 105f; p.maxAccel = 9f; p.wheelRadius = 0.37f; p.wheelbase = 1.36f;
+                p.wheelieTorque = 262f; p.gravityTorque = 205f; p.popImpulse = 85f; p.motorPitch = 0.85f; p.engineVolume = 0.8f;
+            });
+            scooter.displayName = "Електросамокат"; scooterDual.displayName = "Самокат Дуал";
+            pitBike.displayName = "Пітбайк 125"; pit190.displayName = "Пітбайк 190";
+            electro.displayName = "Електробайк Лайт"; eMini.displayName = "Електробайк Міні"; eVolt.displayName = "Електробайк Вольт";
+            foreach (var pr in new[] { scooter, scooterDual, pitBike, pit190, electro, eMini, eVolt }) EditorUtility.SetDirty(pr);
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
@@ -40,7 +67,7 @@ namespace Stunt.EditorTools
             SetupSkyAndSun();
             BuildParkingLot();
             var traffic = BuildCity();
-            var bike = BuildBike(scooter, pitBike, electro, new Vector3(-50f, 0f, 0f), 90f);
+            var bike = BuildBike(new[] { scooter, pitBike, electro, scooterDual, pit190, eMini, eVolt }, new Vector3(-50f, 0f, 0f), 90f);
             traffic.bike = bike;
             var spawns = bike.gameObject.AddComponent<SpawnSelector>();
             spawns.bike = bike;
@@ -106,7 +133,7 @@ namespace Stunt.EditorTools
             curb = Mat("Curb", new Color(0.62f, 0.62f, 0.6f), 0.1f);
             grass = Mat("Grass", new Color(0.24f, 0.4f, 0.18f), 0.05f);
             metal = Mat("Metal", new Color(0.45f, 0.47f, 0.5f), 0.6f, 0.8f);
-            bikeBody = Mat("BikeBody", new Color(0.95f, 0.45f, 0.08f), 0.65f);
+            bikeBody = Mat("BikeBody", new Color(0.9f, 0.91f, 0.92f), 0.6f);
             bikeDark = Mat("BikeDark", new Color(0.08f, 0.08f, 0.09f), 0.4f, 0.3f);
             tire = Mat("Tire", new Color(0.04f, 0.04f, 0.04f), 0.15f);
             jacket = Mat("RiderJacket", new Color(0.12f, 0.3f, 0.75f), 0.3f);
@@ -114,6 +141,10 @@ namespace Stunt.EditorTools
             helmet = Mat("Helmet", new Color(0.95f, 0.95f, 0.95f), 0.85f);
             pitBody = Mat("PitBikeBody", new Color(0.85f, 0.1f, 0.12f), 0.7f);
             scooterBody = Mat("ScooterBody", new Color(0.1f, 0.65f, 0.62f), 0.6f);
+            scooterDualBody = Mat("ScooterBody_Dual", new Color(0.95f, 0.72f, 0.1f), 0.6f);
+            pit190Body = Mat("PitBikeBody_190", new Color(0.97f, 0.5f, 0.05f), 0.7f);
+            bikeMiniBody = Mat("BikeBody_Mini", new Color(0.12f, 0.42f, 0.92f), 0.6f);
+            bikeVoltBody = Mat("BikeBody_Volt", new Color(0.12f, 0.12f, 0.13f), 0.55f, 0.2f);
             cone = Mat("Cone", new Color(1f, 0.38f, 0.05f), 0.4f);
             EnsureRealMaterials();
         }
@@ -352,9 +383,25 @@ namespace Stunt.EditorTools
 
         // ---------------------------------------------------------------- Байк
 
-        static WheelieBike BuildBike(VehicleProfile scooter, VehicleProfile pitBike, VehicleProfile electro,
-            Vector3 position, float yaw)
+        /// <summary>Різновид профілю: копія вже налаштованого базового з кількома змінами.</summary>
+        static VehicleProfile LoadOrCreateVariant(string name, VehicleProfile baseProfile, System.Action<VehicleProfile> tweak)
         {
+            string path = $"{VehiclesDir}/{name}.asset";
+            var p = AssetDatabase.LoadAssetAtPath<VehicleProfile>(path);
+            if (p != null) return p;
+            p = Object.Instantiate(baseProfile);
+            tweak(p);
+            AssetDatabase.CreateAsset(p, path);
+            return p;
+        }
+
+        /// <summary>
+        /// Слоти: 0 самокат, 1 пітбайк 125, 2 електробайк Лайт, 3 самокат Дуал, 4 пітбайк 190, 5 електробайк Міні,
+        /// 6 електробайк Вольт (порядок = Progress.Vehicles; перші три — як було, щоб не зламати збереження).
+        /// </summary>
+        static WheelieBike BuildBike(VehicleProfile[] pr, Vector3 position, float yaw)
+        {
+            VehicleProfile electro = pr[2];
             var root = new GameObject("Bike");
             root.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
 
@@ -392,9 +439,18 @@ namespace Stunt.EditorTools
             bike.pitchPivot = pitchPivot;
             bike.vehicles = new[]
             {
-                new VehicleSlot { profile = scooter, visual = BuildScooterModel(pitchPivot, scooter) },
-                new VehicleSlot { profile = pitBike, visual = BuildMotoModel("PitBikeModel", pitchPivot, pitBike, pitBody, true) },
-                new VehicleSlot { profile = electro, visual = BuildMotoModel("ElectroBikeModel", pitchPivot, electro, bikeBody, false) },
+                new VehicleSlot { profile = pr[0], visual = BuildScooterModel("ScooterModel", pitchPivot, pr[0], scooterBody, false) },
+                new VehicleSlot { profile = pr[1], visual = BuildMotoModel("PitBikeModel", pitchPivot, pr[1], pitBody,
+                    new MotoStyle { petrol = true, fork = chrome, frame = bikeDark, caliper = bikeDark, tallFender = false }) },
+                new VehicleSlot { profile = pr[2], visual = BuildMotoModel("ElectroBikeModel", pitchPivot, pr[2], bikeBody,
+                    new MotoStyle { fork = forkGold, frame = bikeBody, caliper = forkGold }) },
+                new VehicleSlot { profile = pr[3], visual = BuildScooterModel("ScooterDualModel", pitchPivot, pr[3], scooterDualBody, true) },
+                new VehicleSlot { profile = pr[4], visual = BuildMotoModel("PitBike190Model", pitchPivot, pr[4], pit190Body,
+                    new MotoStyle { petrol = true, fork = forkGold, frame = frameMetal, caliper = rimAccent }) },
+                new VehicleSlot { profile = pr[5], visual = BuildMotoModel("ElectroBikeMiniModel", pitchPivot, pr[5], bikeMiniBody,
+                    new MotoStyle { fork = chrome, frame = bikeMiniBody, caliper = bikeDark }) },
+                new VehicleSlot { profile = pr[6], visual = BuildMotoModel("ElectroBikeVoltModel", pitchPivot, pr[6], bikeVoltBody,
+                    new MotoStyle { fork = forkGold, frame = frameMetal, caliper = rimAccent }) },
             };
             bike.startVehicle = 2;
             bike.profile = electro;

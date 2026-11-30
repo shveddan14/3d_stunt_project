@@ -223,16 +223,18 @@ namespace Stunt
         /// <summary>1 — фарба, 2 — шолом, 3 — куртка, 0 — інше (імена можуть мати суфікс копії).</summary>
         static int Role(string n)
         {
-            if (n.StartsWith("BikeBody") || n.StartsWith("PitBikeBody") || n.StartsWith("ScooterBody")) return 1;
+            if (BikeCosmetics.IsPaint(n.Replace(" (колір)", ""))) return 1;
             if (n.StartsWith("Helmet")) return 2;
             if (n.StartsWith("RiderJacket")) return 3;
             return 0;
         }
 
         /// <summary>Заводський колір рами (як у генераторі сцени).</summary>
-        static Color StockPaint(string n) =>
-            n.StartsWith("PitBikeBody") ? new Color(0.85f, 0.1f, 0.12f) :
-            n.StartsWith("ScooterBody") ? new Color(0.1f, 0.65f, 0.62f) : new Color(0.95f, 0.45f, 0.08f);
+        static Color StockPaint(string n)
+        {
+            string baseName = n.Replace(" (колір)", "");
+            return BikeCosmetics.Stock.TryGetValue(baseName, out var c) ? c : new Color(0.9f, 0.91f, 0.92f);
+        }
 
         byte shownPaint = 255, shownHelmet = 255, shownJacket = 255;
 

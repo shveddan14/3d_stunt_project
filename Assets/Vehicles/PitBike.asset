@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7751102a963264032ae0a5981b78c245, type: 3}
   m_Name: PitBike
   m_EditorClassIdentifier: Assembly-CSharp::Stunt.VehicleProfile
-  displayName: "\u041F\u0456\u0442\u0431\u0430\u0439\u043A"
+  displayName: "\u041F\u0456\u0442\u0431\u0430\u0439\u043A 125"
   alwaysStanding: 0
   engineKind: 1
   motorPitch: 1

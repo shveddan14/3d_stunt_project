@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7751102a963264032ae0a5981b78c245, type: 3}
+  m_Name: ScooterDual
+  m_EditorClassIdentifier: Assembly-CSharp::Stunt.VehicleProfile
+  displayName: "\u0421\u0430\u043C\u043E\u043A\u0430\u0442 \u0414\u0443\u0430\u043B"
+  alwaysStanding: 1
+  engineKind: 0
+  motorPitch: 1.25
+  engineVolume: 0.55
+  hasClutch: 0
+  clutchControl: 1
+  gears: 1
+  shiftCutTime: 0.25
+  clutchPopImpulse: 110
+  maxSpeedKmh: 70
+  maxAccel: 6
+  rearBrakeDecel: 5
+  frontBrakeDecel: 7
+  coastDecel: 0.6
+  airDragK: 0.0025
+  steerRate: 120
+  maxLean: 32
+  wheelieMaxLean: 25
+  leanRate: 140
+  tireGrip: 1.15
+  oneWheelGrip: 0.6
+  lockedRearGrip: 0.35
+  lowsideSlip: 6
+  burnoutPivotRate: 90
+  springSag: 0.03
+  springDamping: 0.4
+  suspensionTravel: 0.09
+  groundClearance: 0.15
+  bumpKick: 11
+  landingCompression: 0.005
+  balancePoint: 70
+  gravityTorque: 300
+  wheelieTorque: 300
+  wheelieTorqueAtTopSpeed: 0.75
+  popImpulse: 140
+  popWithoutThrottle: 0.8
+  popCooldown: 0.4
+  brakePitchTorque: 420
+  brakeFadeStart: 38
+  brakeFullAt: 13
+  pitchDamping: 4.5
+  crashMargin: 20
+  hardLandingSpeed: 160
+  minWheelieAngle: 6
+  twelveOClockWindow: 4
+  stoppieBalancePoint: 45
+  stoppieGravityTorque: 300
+  stoppieTorque: 350
+  stoppieFullSpeed: 4
+  stoppieBrakeDecel: 5
+  stoppiePivotRate: 220
+  stoppieCrashMargin: 15
+  minStoppieAngle: 4
+  wheelRadius: 0.15
+  wheelbase: 1.05

@@ -32,7 +32,8 @@ namespace Stunt
         Camera cam;
 
         static readonly string[] Items = { "Їхати", "Мультиплеєр", "Гараж", "Рекорди", "Акаунт", "Налаштування", "Як їздити", "Вийти" };
-        static readonly string[] VehicleWhere = { "на електросамокаті", "на пітбайку", "на електробайку" };
+        static readonly string[] VehicleWhere = { "на електросамокаті", "на пітбайку 125", "на електробайку Лайт",
+            "на самокаті Дуал", "на пітбайку 190", "на електробайку Міні", "на електробайку Вольт" };
         static readonly string[] PlaceWhere = { "на парковці", "у місті" };
 
         float lastScale = -1f;
@@ -120,8 +121,11 @@ namespace Stunt
                     else if (back) Close();
                     break;
                 case Page.Garage:
-                    if (left) PreviewVehicle((garageSel + Progress.Vehicles.Length - 1) % Progress.Vehicles.Length);
-                    if (right) PreviewVehicle((garageSel + 1) % Progress.Vehicles.Length);
+                    if (left || right)
+                    {
+                        int n = Progress.VehicleOrder.Length, at = System.Array.IndexOf(Progress.VehicleOrder, garageSel);
+                        PreviewVehicle(Progress.VehicleOrder[((at < 0 ? 0 : at) + (right ? 1 : n - 1)) % n]);
+                    }
                     if (enter) VehicleAction(garageSel);
                     else if (back) page = Page.Main;
                     break;
@@ -362,17 +366,18 @@ namespace Stunt
             UiKit.Chrome(new Rect(x, y, 600 * s, 84 * s), "Гараж", itemBig, s);
             y += 96 * s;
 
-            // Транспорт — пігулки; вибраний видно на фоні.
-            float px = x;
-            for (int i = 0; i < Progress.Vehicles.Length; i++)
+            // Транспорт — пігулки в порядку самокати → пітбайки → електробайки, з переносом рядка; вибраний видно на фоні.
+            float px = x, maxX = x + 760 * s;
+            foreach (int i in Progress.VehicleOrder)
             {
                 var v = Progress.Vehicles[i];
                 float w = UiKit.PillWidth(v.name, pillText, s);
-                if (UiKit.Pill(new Rect(px, y, w, 50 * s), v.name, pillText, garageSel == i, !Progress.IsUnlocked(v)))
+                if (px + w > maxX && px > x) { px = x; y += 54 * s; }
+                if (UiKit.Pill(new Rect(px, y, w, 44 * s), v.name, pillText, garageSel == i, !Progress.IsUnlocked(v)))
                     PreviewVehicle(i);
-                px += w + 14 * s;
+                px += w + 12 * s;
             }
-            y += 66 * s;
+            y += 58 * s;
 
             var veh = Progress.Vehicles[garageSel];
             GUI.Label(new Rect(x + 4 * s, y, 640 * s, 60 * s), veh.info, bodyGrey);
@@ -409,8 +414,8 @@ namespace Stunt
         bool Swatches(float x, ref float y, float s, string label, ShopItem[] items, ref int selected)
         {
             GUI.Label(new Rect(x + 4 * s, y, 400 * s, 36 * s), label, header);
-            y += 44 * s;
-            float size = 54 * s, gap = 26 * s;
+            y += 40 * s;
+            float size = 46 * s, gap = 26 * s;
             bool changed = false;
             for (int i = 0; i < items.Length; i++)
             {
@@ -433,7 +438,7 @@ namespace Stunt
                 ps.normal.textColor = unlocked ? new Color(1f, 1f, 1f, 0.75f) : UiKit.Gold;
                 GUI.Label(new Rect(r.x - gap * 0.5f, r.yMax + 6 * s, size + gap, 22 * s), unlocked ? it.name : it.price.ToString(), ps);
             }
-            y += size + 40 * s;
+            y += size + 34 * s;
             return changed;
         }
 
@@ -510,7 +515,7 @@ namespace Stunt
                 { "W + Space", "на місці — бернаут" },
                 { "E", "встати на підніжки" },
                 { "R / T", "респавн / інша локація" },
-                { "1 2 3", "транспорт;  Esc — меню" },
+                { "1–7", "транспорт;  Esc — меню" },
             };
             for (int i = 0; i < rows.GetLength(0); i++)
             {

@@ -1,0 +1,71 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7751102a963264032ae0a5981b78c245, type: 3}
+  m_Name: ElectroBikeVolt
+  m_EditorClassIdentifier: Assembly-CSharp::Stunt.VehicleProfile
+  displayName: "\u0415\u043B\u0435\u043A\u0442\u0440\u043E\u0431\u0430\u0439\u043A
+    \u0412\u043E\u043B\u044C\u0442"
+  alwaysStanding: 0
+  engineKind: 0
+  motorPitch: 0.85
+  engineVolume: 0.8
+  hasClutch: 0
+  clutchControl: 1
+  gears: 1
+  shiftCutTime: 0.25
+  clutchPopImpulse: 110
+  maxSpeedKmh: 105
+  maxAccel: 9
+  rearBrakeDecel: 6
+  frontBrakeDecel: 9
+  coastDecel: 0.6
+  airDragK: 0.0025
+  steerRate: 95
+  maxLean: 45
+  wheelieMaxLean: 25
+  leanRate: 110
+  tireGrip: 1.15
+  oneWheelGrip: 0.6
+  lockedRearGrip: 0.35
+  lowsideSlip: 6
+  burnoutPivotRate: 90
+  springSag: 0.05
+  springDamping: 0.4
+  suspensionTravel: 0.15
+  groundClearance: 0.25
+  bumpKick: 9
+  landingCompression: 0.005
+  balancePoint: 78
+  gravityTorque: 205
+  wheelieTorque: 262
+  wheelieTorqueAtTopSpeed: 0.8
+  popImpulse: 85
+  popWithoutThrottle: 0.4
+  popCooldown: 0.5
+  brakePitchTorque: 380
+  brakeFadeStart: 38
+  brakeFullAt: 13
+  pitchDamping: 5
+  crashMargin: 28
+  hardLandingSpeed: 140
+  minWheelieAngle: 6
+  twelveOClockWindow: 6
+  stoppieBalancePoint: 55
+  stoppieGravityTorque: 220
+  stoppieTorque: 320
+  stoppieFullSpeed: 6
+  stoppieBrakeDecel: 6
+  stoppiePivotRate: 180
+  stoppieCrashMargin: 20
+  minStoppieAngle: 5
+  wheelRadius: 0.37
+  wheelbase: 1.36

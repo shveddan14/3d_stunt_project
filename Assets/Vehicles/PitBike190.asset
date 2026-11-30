@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7751102a963264032ae0a5981b78c245, type: 3}
+  m_Name: PitBike190
+  m_EditorClassIdentifier: Assembly-CSharp::Stunt.VehicleProfile
+  displayName: "\u041F\u0456\u0442\u0431\u0430\u0439\u043A 190"
+  alwaysStanding: 0
+  engineKind: 1
+  motorPitch: 1
+  engineVolume: 0.85
+  hasClutch: 1
+  clutchControl: 0
+  gears: 4
+  shiftCutTime: 0.12
+  clutchPopImpulse: 110
+  maxSpeedKmh: 92
+  maxAccel: 7.5
+  rearBrakeDecel: 6
+  frontBrakeDecel: 9
+  coastDecel: 0.6
+  airDragK: 0.0025
+  steerRate: 100
+  maxLean: 45
+  wheelieMaxLean: 25
+  leanRate: 110
+  tireGrip: 1.15
+  oneWheelGrip: 0.6
+  lockedRearGrip: 0.35
+  lowsideSlip: 6
+  burnoutPivotRate: 90
+  springSag: 0.05
+  springDamping: 0.4
+  suspensionTravel: 0.15
+  groundClearance: 0.25
+  bumpKick: 9
+  landingCompression: 0.005
+  balancePoint: 75
+  gravityTorque: 220
+  wheelieTorque: 275
+  wheelieTorqueAtTopSpeed: 0.9
+  popImpulse: 100
+  popWithoutThrottle: 0.4
+  popCooldown: 0.5
+  brakePitchTorque: 380
+  brakeFadeStart: 38
+  brakeFullAt: 13
+  pitchDamping: 5
+  crashMargin: 26
+  hardLandingSpeed: 140
+  minWheelieAngle: 6
+  twelveOClockWindow: 6
+  stoppieBalancePoint: 55
+  stoppieGravityTorque: 220
+  stoppieTorque: 320
+  stoppieFullSpeed: 6
+  stoppieBrakeDecel: 6
+  stoppiePivotRate: 180
+  stoppieCrashMargin: 20
+  minStoppieAngle: 5
+  wheelRadius: 0.34
+  wheelbase: 1.22

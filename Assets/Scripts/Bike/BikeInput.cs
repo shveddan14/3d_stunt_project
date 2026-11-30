@@ -70,9 +70,10 @@ namespace Stunt
 
                 pop |= kb.leftCtrlKey.wasPressedThisFrame || kb.rightCtrlKey.wasPressedThisFrame;
                 clutch |= kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
-                if (kb.digit1Key.wasPressedThisFrame) select = 0;
-                if (kb.digit2Key.wasPressedThisFrame) select = 1;
-                if (kb.digit3Key.wasPressedThisFrame) select = 2;
+                // 1–7 — транспорт у порядку гаража (самокати → пітбайки → електробайки).
+                var digits = new[] { kb.digit1Key, kb.digit2Key, kb.digit3Key, kb.digit4Key, kb.digit5Key, kb.digit6Key, kb.digit7Key };
+                for (int d = 0; d < digits.Length && d < Progress.VehicleOrder.Length; d++)
+                    if (digits[d].wasPressedThisFrame) select = Progress.VehicleOrder[d];
                 stand |= kb.eKey.wasPressedThisFrame;
                 respawn |= kb.rKey.wasPressedThisFrame;
                 if (kb.tKey.wasPressedThisFrame) TeleportPressed = true;

@@ -12,9 +12,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7751102a963264032ae0a5981b78c245, type: 3}
   m_Name: ElectroBike
   m_EditorClassIdentifier: Assembly-CSharp::Stunt.VehicleProfile
-  displayName: "\u0415\u043B\u0435\u043A\u0442\u0440\u043E\u0431\u0430\u0439\u043A"
+  displayName: "\u0415\u043B\u0435\u043A\u0442\u0440\u043E\u0431\u0430\u0439\u043A
+    \u041B\u0430\u0439\u0442"
   alwaysStanding: 0
+  engineKind: 0
+  motorPitch: 1
+  engineVolume: 0.7
   hasClutch: 0
+  clutchControl: 1
   gears: 1
   shiftCutTime: 0.25
   clutchPopImpulse: 110

@@ -35,9 +35,16 @@ namespace Stunt
         public static readonly ShopItem[] Vehicles =
         {
             new ShopItem("vehicle.scooter", "Електросамокат", 0, "Стоїш весь час. Легкий, тихий — щоб навчитись вілі."),
-            new ShopItem("vehicle.pitbike", "Пітбайк", 3000, "Бензин, 4 передачі на автоматі. Тарахкотить і рве колесо."),
-            new ShopItem("vehicle.ebike", "Електробайк", 8000, "Найпотужніший: різкий момент, найдовші вілі."),
+            new ShopItem("vehicle.pitbike", "Пітбайк 125", 3000, "Бензин, 4 передачі на автоматі. Тарахкотить і рве колесо."),
+            new ShopItem("vehicle.ebike", "Електробайк Лайт", 8000, "Легкий електрокросовик: різкий момент, довгі вілі."),
+            new ShopItem("vehicle.scooter.dual", "Самокат Дуал", 4000, "Два мотори, підвіска, великі колеса — до 70 км/год."),
+            new ShopItem("vehicle.pitbike.190", "Пітбайк 190", 9000, "Більший двигун і колеса, до 92 км/год. Злий і гучний."),
+            new ShopItem("vehicle.ebike.mini", "Електробайк Міні", 5000, "Менший і легший: спокійний, слухняний, для тренувань."),
+            new ShopItem("vehicle.ebike.volt", "Електробайк Вольт", 18000, "Найбільший і найпотужніший: до 105 км/год, тягне як ракета."),
         };
+
+        /// <summary>Порядок показу (гараж, клавіші 1–7): самокати → пітбайки → електробайки.</summary>
+        public static readonly int[] VehicleOrder = { 0, 3, 1, 4, 5, 2, 6 };
 
         /// <summary>Порядок — як точки SpawnSelector: 0 парковка, 1 місто.</summary>
         public static readonly ShopItem[] Places =
