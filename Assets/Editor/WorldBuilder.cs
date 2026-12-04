@@ -104,7 +104,7 @@ namespace Stunt.EditorTools
                         var go = new GameObject("HighwayCar");
                         go.transform.SetParent(root.transform, false);
                         var paint = carPaints[rng.Next(carPaints.Length)];
-                        var wheels = BuildCarModel(go.transform, rng.NextDouble() < 0.3, paint, out float carLength, out float wr);
+                        var wheels = BuildCarModel(go.transform, rng.NextDouble() < 0.1, paint, out float carLength, out float wr);
                         var box = go.AddComponent<BoxCollider>();
                         box.size = new Vector3(1.8f, 1.3f, carLength);
                         box.center = new Vector3(0f, 0.92f, 0f);

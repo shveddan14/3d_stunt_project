@@ -407,7 +407,7 @@ namespace Stunt
             c = Progress.Helmet;
             if (Swatches(x, ref y, s, "Шолом", Progress.Helmets, ref c)) { Progress.Helmet = c; if (cos) cos.Apply(); }
             c = Progress.Jacket;
-            if (Swatches(x, ref y, s, "Куртка", Progress.Jackets, ref c)) { Progress.Jacket = c; if (cos) cos.Apply(); }
+            if (Swatches(x, ref y, s, "Худі", Progress.Jackets, ref c)) { Progress.Jacket = c; if (cos) cos.Apply(); }
 
             BackHint(x, y, s, "←→ транспорт     Enter — їхати / відкрити     Esc — назад");
         }

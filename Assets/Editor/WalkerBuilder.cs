@@ -18,7 +18,7 @@ namespace Stunt.EditorTools
             var model = new GameObject("Model").transform;
             model.SetParent(go.transform, false);
 
-            var (legL, legR, armL, armR) = BuildPerson(model, jacket, pants, gloveMat, bikeDark, bootMat, false, false);
+            var (legL, legR, armL, armR) = BuildPerson(model, jacket, pants, gloveMat, bikeDark, sneakerMat, false, false, Outfit.Hoodie, print: true);
 
             // Шолом мотокрос: оболонка, захист підборіддя, козирок, окуляри.
             Vector3 head = new Vector3(0f, 1.66f, 0.02f);

@@ -70,8 +70,8 @@ namespace Stunt
 
         public static readonly ShopItem[] Helmets =
         {
-            new ShopItem("helmet.white", "Білий", 0, color: new Color(0.95f, 0.95f, 0.95f)),
-            new ShopItem("helmet.black", "Чорний", 500, color: new Color(0.07f, 0.07f, 0.08f)),
+            new ShopItem("helmet.black", "Чорний", 0, color: new Color(0.06f, 0.06f, 0.07f)),
+            new ShopItem("helmet.white", "Білий", 500, color: new Color(0.95f, 0.95f, 0.95f)),
             new ShopItem("helmet.red", "Червоний", 700, color: new Color(0.85f, 0.1f, 0.1f)),
             new ShopItem("helmet.neon", "Неон", 1200, color: new Color(0.8f, 1f, 0.1f)),
             new ShopItem("helmet.chrome", "Хром", 2500, color: new Color(0.75f, 0.77f, 0.8f)),
@@ -79,11 +79,11 @@ namespace Stunt
 
         public static readonly ShopItem[] Jackets =
         {
-            new ShopItem("jacket.blue", "Синя", 0, color: new Color(0.12f, 0.3f, 0.75f)),
-            new ShopItem("jacket.black", "Чорна", 500, color: new Color(0.08f, 0.08f, 0.09f)),
-            new ShopItem("jacket.red", "Червона", 700, color: new Color(0.75f, 0.1f, 0.1f)),
-            new ShopItem("jacket.orange", "Помаранчева", 700, color: new Color(0.95f, 0.45f, 0.08f)),
-            new ShopItem("jacket.white", "Біла", 1000, color: new Color(0.9f, 0.9f, 0.9f)),
+            new ShopItem("jacket.black", "Чорне", 0, color: new Color(0.06f, 0.06f, 0.065f)),
+            new ShopItem("jacket.blue", "Синє", 500, color: new Color(0.12f, 0.3f, 0.75f)),
+            new ShopItem("jacket.red", "Червоне", 700, color: new Color(0.75f, 0.1f, 0.1f)),
+            new ShopItem("jacket.orange", "Помаранчеве", 700, color: new Color(0.95f, 0.45f, 0.08f)),
+            new ShopItem("jacket.white", "Біле", 1000, color: new Color(0.9f, 0.9f, 0.9f)),
         };
 
         public static int Credits => PlayerPrefs.GetInt(KeyCredits, 0);

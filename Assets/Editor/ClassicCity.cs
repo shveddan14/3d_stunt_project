@@ -38,6 +38,60 @@ namespace Stunt.EditorTools
             BuildDayNight(null);
         }
 
+        /// <summary>Незбережена сцена для огляду моделей: машини, пішоходи, піший вершник (спиною) і електробайк з вершником.</summary>
+        public static void PreviewModels()
+        {
+            EnsureFolder(MaterialsDir);
+            CreateMaterials();
+            EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+            SetupSkyAndSun();
+            CreateCityMaterials();
+            EnsureCarMeshes();
+            personVariants = null;
+            var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            ground.transform.localScale = Vector3.one * 10f;
+            ground.GetComponent<Renderer>().sharedMaterial = asphalt;
+            var rng = new System.Random(5);
+            for (int k = 0; k < 4; k++)
+            {
+                var car = new GameObject("Car" + k).transform;
+                car.position = new Vector3(-7f + k * 2.6f, 0f, 9f);
+                car.rotation = Quaternion.Euler(0f, k % 2 == 0 ? 150f : -30f, 0f);
+                BuildCarModel(car, k == 3, carPaints[new[] { 0, 1, 4, 3 }[k]], out _, out _);
+            }
+            EnsurePersonVariants();
+            for (int v = 0; v < personVariants.Length; v++)
+            {
+                var go = new GameObject("Person" + v);
+                go.transform.position = new Vector3(-5f + v * 1.1f, 0f, 3f);
+                go.transform.rotation = Quaternion.Euler(0f, 180f + (v % 2 == 0 ? 20f : -20f), 0f);
+                var pv = personVariants[v];
+                for (int i = 0; i < 5; i++)
+                {
+                    var t = i == 0 ? go.transform : Empty(PersonPartNames[i], go.transform, pv.pivots[i]);
+                    t.gameObject.AddComponent<MeshFilter>().sharedMesh = pv.meshes[i];
+                    var mats = (Material[])pv.mats[i].Clone();
+                    for (int m = 0; m < mats.Length; m++)
+                        if (mats[m] == shirts[0]) mats[m] = shirts[v % shirts.Length];
+                        else if (mats[m] == trousers[0]) mats[m] = trousers[v % trousers.Length];
+                    t.gameObject.AddComponent<MeshRenderer>().sharedMaterials = mats;
+                }
+            }
+            var walker = new GameObject("Walker").transform;
+            walker.position = new Vector3(2.5f, 0f, 3f);
+            walker.rotation = Quaternion.Euler(0f, 20f, 0f);
+            BuildPerson(walker, jacket, pants, gloveMat, bikeDark, sneakerMat, false, false, Outfit.Hoodie, print: true);
+            var profile = AssetDatabase.LoadAssetAtPath<VehicleProfile>($"{VehiclesDir}/ElectroBike.asset");
+            var pivot = new GameObject("BikePivot").transform;
+            pivot.position = new Vector3(4.5f, profile.wheelRadius, 4f);
+            pivot.rotation = Quaternion.Euler(0f, 60f, 0f);
+            BuildMotoModel("ElectroBikeModel", pivot, profile, bikeBody, new MotoStyle { fork = forkGold, frame = bikeBody, caliper = forkGold });
+            var cam = Camera.main;
+            cam.transform.SetPositionAndRotation(new Vector3(0f, 1.6f, -2.5f), Quaternion.Euler(8f, 0f, 0f));
+            cam.fieldOfView = 55f;
+            SetupPostProcessing(cam);
+        }
+
         // ================================================================ Сітка-накопичувач
 
         /// <summary>Збирає квадрати/коробки в сітки (по одній на матеріал). UV стін — у метрах, як на справжньому фасаді.</summary>

@@ -164,12 +164,12 @@ namespace Stunt.EditorTools
             curb = Mat("Curb", new Color(0.62f, 0.62f, 0.6f), 0.1f);
             grass = Mat("Grass", new Color(0.24f, 0.4f, 0.18f), 0.05f);
             metal = Mat("Metal", new Color(0.45f, 0.47f, 0.5f), 0.6f, 0.8f);
-            bikeBody = Mat("BikeBody", new Color(0.9f, 0.91f, 0.92f), 0.6f);
+            bikeBody = Mat("BikeBody", new Color(0.05f, 0.05f, 0.055f), 0.6f, 0.2f);
             bikeDark = Mat("BikeDark", new Color(0.08f, 0.08f, 0.09f), 0.4f, 0.3f);
             tire = Mat("Tire", new Color(0.04f, 0.04f, 0.04f), 0.15f);
-            jacket = Mat("RiderJacket", new Color(0.12f, 0.3f, 0.75f), 0.3f);
-            pants = Mat("RiderPants", new Color(0.15f, 0.15f, 0.17f), 0.2f);
-            helmet = Mat("Helmet", new Color(0.95f, 0.95f, 0.95f), 0.85f);
+            jacket = Mat("RiderJacket", new Color(0.06f, 0.06f, 0.065f), 0.25f);
+            pants = Mat("RiderPants", new Color(0.05f, 0.05f, 0.055f), 0.15f);
+            helmet = Mat("Helmet", new Color(0.06f, 0.06f, 0.07f), 0.85f);
             pitBody = Mat("PitBikeBody", new Color(0.85f, 0.1f, 0.12f), 0.7f);
             scooterBody = Mat("ScooterBody", new Color(0.1f, 0.65f, 0.62f), 0.6f);
             scooterDualBody = Mat("ScooterBody_Dual", new Color(0.95f, 0.72f, 0.1f), 0.6f);

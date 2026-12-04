@@ -16,6 +16,7 @@ namespace Stunt.EditorTools
 
         static Material sidewalk, roadMark, glass, roofMat, trunk, leaves, carDark, headlight, taillight, rimMetal, poleMat;
         static Material[] facades, carPaints, shirts, trousers, skins, hairs;
+        static Material sneakerBlack;
 
         /// <summary>Параметри одного міста.</summary>
         class CityConfig
@@ -205,6 +206,7 @@ namespace Stunt.EditorTools
             public Mesh[] meshes = new Mesh[5];
             public Material[][] mats = new Material[5][];
             public Vector3[] pivots = new Vector3[5];
+            public bool phone;
         }
 
         static PersonVariant[] personVariants;
@@ -213,12 +215,24 @@ namespace Stunt.EditorTools
         static void EnsurePersonVariants()
         {
             if (personVariants != null && personVariants[0].meshes[0] != null) return;
-            personVariants = new PersonVariant[4];
-            for (int v = 0; v < 4; v++)
+            // Як на вулиці з референсу: пуховики й худі, джинси, білі кросівки, дехто з телефоном у руці.
+            var specs = new (Outfit outfit, bool longHair, bool skirt, bool phone, bool beanie, bool hood)[]
             {
+                (Outfit.Puffer, false, false, false, false, false),
+                (Outfit.Puffer, false, false, true, true, true),
+                (Outfit.Puffer, true, false, true, false, false),
+                (Outfit.Puffer, true, true, false, false, false),
+                (Outfit.Hoodie, false, false, false, false, true),
+                (Outfit.Puffer, false, false, true, false, true),
+            };
+            personVariants = new PersonVariant[specs.Length];
+            for (int v = 0; v < specs.Length; v++)
+            {
+                var sp = specs[v];
                 var tmp = new GameObject("PersonTemplate");
-                var (l, r, a, b) = BuildPerson(tmp.transform, shirts[0], trousers[0], skins[0], hairs[0], carDark, v >= 2, v == 3);
-                var pv = personVariants[v] = new PersonVariant();
+                var (l, r, a, b) = BuildPerson(tmp.transform, shirts[0], trousers[0], skins[0], hairs[0], sneakerMat, sp.longHair, sp.skirt,
+                    sp.outfit, sp.phone, sp.beanie, sp.hood);
+                var pv = personVariants[v] = new PersonVariant { phone = sp.phone };
                 var ts = new[] { tmp.transform, l, r, a, b };
                 for (int i = 0; i < 5; i++)
                 {
@@ -244,7 +258,9 @@ namespace Stunt.EditorTools
             var pantsM = trousers[rng.Next(trousers.Length)];
             var skin = skins[rng.Next(skins.Length)];
             var hair = hairs[rng.Next(hairs.Length)];
-            Material Map(Material m) => m == shirts[0] ? shirt : m == trousers[0] ? pantsM : m == skins[0] ? skin : m == hairs[0] ? hair : m;
+            var shoe = rng.NextDouble() < 0.75 ? sneakerMat : sneakerBlack;
+            Material Map(Material m) => m == shirts[0] ? shirt : m == trousers[0] ? pantsM : m == skins[0] ? skin : m == hairs[0] ? hair
+                : m == sneakerMat ? shoe : m;
             var parts = new Transform[5];
             var renderers = new List<Renderer>();
             for (int i = 0; i < 5; i++)
@@ -282,7 +298,7 @@ namespace Stunt.EditorTools
             ped.legL = legL;
             ped.legR = legR;
             ped.armL = armL;
-            ped.armR = armR;
+            ped.armR = pv.phone ? null : armR; // рука з телефоном не махає
         }
 
         // ------------------------------------------------------------ Квартал
@@ -410,7 +426,7 @@ namespace Stunt.EditorTools
             go.transform.rotation = Quaternion.LookRotation(TrafficSystem.Dir(d));
 
             var paint = carPaints[rng.Next(carPaints.Length)];
-            var wheels = BuildCarModel(go.transform, rng.NextDouble() < 0.4, paint, out float carLength, out float r);
+            var wheels = BuildCarModel(go.transform, rng.NextDouble() < 0.15, paint, out float carLength, out float r);
 
             var box = go.AddComponent<BoxCollider>();
             box.size = new Vector3(1.8f, 1.3f, carLength);
@@ -488,15 +504,16 @@ namespace Stunt.EditorTools
                 EditorUtility.SetDirty(m);
             }
 
+            // Як на вулиці з референсу: переважно білі, чорні й темні машини, трохи сріблястих і темно-синіх.
             var paints = new[]
             {
-                new Color(0.85f, 0.85f, 0.87f), new Color(0.08f, 0.08f, 0.09f), new Color(0.6f, 0.08f, 0.08f),
-                new Color(0.1f, 0.25f, 0.55f), new Color(0.45f, 0.47f, 0.5f), new Color(0.9f, 0.75f, 0.2f),
-                new Color(0.15f, 0.4f, 0.25f),
+                new Color(0.9f, 0.9f, 0.91f), new Color(0.025f, 0.025f, 0.03f), new Color(0.04f, 0.04f, 0.045f),
+                new Color(0.06f, 0.09f, 0.2f), new Color(0.2f, 0.21f, 0.22f), new Color(0.58f, 0.6f, 0.62f),
+                new Color(0.94f, 0.93f, 0.89f),
             };
             carPaints = new Material[paints.Length];
             for (int k = 0; k < paints.Length; k++)
-                carPaints[k] = Mat($"CarPaint{k}", paints[k], 0.75f, 0.4f);
+                carPaints[k] = Mat($"CarPaint{k}", paints[k], 0.9f, k == 1 || k == 2 ? 0.15f : 0.45f);
 
             Material[] Set(string prefix, float smooth, params Color[] cs)
             {
@@ -504,10 +521,13 @@ namespace Stunt.EditorTools
                 for (int k = 0; k < cs.Length; k++) arr[k] = Mat($"{prefix}{k}", cs[k], smooth);
                 return arr;
             }
-            shirts = Set("Shirt", 0.15f, new Color(0.75f, 0.15f, 0.12f), new Color(0.15f, 0.3f, 0.6f), new Color(0.9f, 0.9f, 0.88f),
-                new Color(0.2f, 0.5f, 0.3f), new Color(0.95f, 0.7f, 0.15f), new Color(0.12f, 0.12f, 0.14f), new Color(0.55f, 0.35f, 0.6f));
-            trousers = Set("Trousers", 0.1f, new Color(0.15f, 0.2f, 0.35f), new Color(0.1f, 0.1f, 0.11f),
-                new Color(0.45f, 0.4f, 0.32f), new Color(0.35f, 0.36f, 0.38f));
+            // Верхній одяг — темні пуховики/худі (нейлон трохи блищить), джинси різних відтінків.
+            shirts = Set("Shirt", 0.42f, new Color(0.035f, 0.035f, 0.04f), new Color(0.12f, 0.12f, 0.13f), new Color(0.05f, 0.07f, 0.14f),
+                new Color(0.2f, 0.22f, 0.14f), new Color(0.55f, 0.48f, 0.38f), new Color(0.25f, 0.17f, 0.11f), new Color(0.04f, 0.04f, 0.045f),
+                new Color(0.8f, 0.8f, 0.78f), new Color(0.3f, 0.32f, 0.34f));
+            trousers = Set("Trousers", 0.12f, new Color(0.14f, 0.2f, 0.33f), new Color(0.07f, 0.09f, 0.14f),
+                new Color(0.05f, 0.05f, 0.055f), new Color(0.3f, 0.37f, 0.5f), new Color(0.2f, 0.2f, 0.21f));
+            sneakerBlack = Mat("SneakerBlack", new Color(0.05f, 0.05f, 0.055f), 0.3f);
             skins = Set("Skin", 0.3f, new Color(0.95f, 0.78f, 0.65f), new Color(0.8f, 0.6f, 0.45f),
                 new Color(0.55f, 0.38f, 0.26f), new Color(0.36f, 0.24f, 0.17f));
             hairs = Set("Hair", 0.2f, new Color(0.08f, 0.06f, 0.05f), new Color(0.35f, 0.22f, 0.12f),

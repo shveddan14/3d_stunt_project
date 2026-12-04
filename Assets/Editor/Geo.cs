@@ -149,6 +149,78 @@ namespace Stunt.EditorTools
             return Finish(v, tri);
         }
 
+        /// <summary>
+        /// Шматок поверхні трубки (для принтів на одязі): ті самі path/radii/ex/ey/upHint, що й у Tube, кути [ang0, ang1]
+        /// (0 — бік «a», π/2 — бік «b»), частина довжини [t0, t1]. Трохи піднятий над поверхнею (lift). UV — 0..1 по куту й довжині.
+        /// </summary>
+        public static Mesh TubePatch(IList<Vector3> path, IList<float> radii, float ex, float ey, Vector3? upHint,
+            float ang0, float ang1, float t0, float t1, float lift = 0.004f, int nu = 20, int nv = 24)
+        {
+            var pts = new List<Vector3>(path);
+            var rad = new List<float>(radii);
+            if (pts.Count > 2) Smooth(pts, rad);
+            var rings = new List<(Vector3 c, Vector3 a, Vector3 b, float r)>();
+            Vector3 up = upHint ?? Vector3.up, prevA = Vector3.zero;
+            var cum = new List<float>();
+            float total = 0f;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                Vector3 t = i == 0 ? pts[1] - pts[0] : i == pts.Count - 1 ? pts[i] - pts[i - 1] : pts[i + 1] - pts[i - 1];
+                t.Normalize();
+                Vector3 a;
+                if (i == 0)
+                {
+                    a = Vector3.Cross(t, up);
+                    if (a.sqrMagnitude < 1e-4f) a = Vector3.Cross(t, Vector3.right);
+                    a.Normalize();
+                }
+                else a = (prevA - t * Vector3.Dot(prevA, t)).normalized;
+                Vector3 b = Vector3.Cross(a, t).normalized;
+                prevA = a;
+                if (i > 0) total += Vector3.Distance(pts[i], pts[i - 1]);
+                cum.Add(total);
+                rings.Add((pts[i], a * ex, b * ey, rad[i]));
+            }
+            var v = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var centers = new List<Vector3>();
+            for (int j = 0; j <= nv; j++)
+            {
+                float L = Mathf.Lerp(t0, t1, j / (float)nv) * total;
+                int k = 0;
+                while (k < cum.Count - 2 && cum[k + 1] < L) k++;
+                float f = Mathf.InverseLerp(cum[k], cum[k + 1], L);
+                var r0 = rings[k];
+                var r1 = rings[k + 1];
+                Vector3 c = Vector3.Lerp(r0.c, r1.c, f), A = Vector3.Lerp(r0.a, r1.a, f), B = Vector3.Lerp(r0.b, r1.b, f);
+                float rr = Mathf.Lerp(r0.r, r1.r, f);
+                for (int i = 0; i <= nu; i++)
+                {
+                    float ang = Mathf.Lerp(ang0, ang1, i / (float)nu);
+                    Vector3 p = c + (A * Mathf.Cos(ang) + B * Mathf.Sin(ang)) * rr;
+                    v.Add(p + (p - c).normalized * lift);
+                    uv.Add(new Vector2(i / (float)nu, j / (float)nv));
+                    centers.Add(c);
+                }
+            }
+            var tri = new List<int>();
+            int row = nu + 1;
+            for (int j = 0; j < nv; j++)
+                for (int i = 0; i < nu; i++)
+                {
+                    int p0 = j * row + i, p1 = p0 + 1, p2 = p0 + row, p3 = p2 + 1;
+                    tri.AddRange(new[] { p0, p2, p1, p1, p2, p3 });
+                }
+            FixOutward(v, tri, i => centers[i]);
+            var m = new Mesh();
+            m.SetVertices(v);
+            m.SetUVs(0, uv);
+            m.SetTriangles(tri, 0);
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            return m;
+        }
+
         /// <summary>Розвернути трикутники нормаллю назовні від «центру» своєї вершини.</summary>
         static void FixOutward(List<Vector3> v, List<int> tri, System.Func<int, Vector3> centerOf)
         {

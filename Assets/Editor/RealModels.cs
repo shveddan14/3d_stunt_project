@@ -14,7 +14,8 @@ namespace Stunt.EditorTools
     public static partial class PrototypeSceneBuilder
     {
         static Material frameMetal, chrome, rubber, seatMat, lensMat, batteryMat, engineMat, springMat, gloveMat, bootMat,
-            guardMat, goggleMat, leafMat, barkMat, forkGold, rimAccent;
+            guardMat, goggleMat, leafMat, barkMat, forkGold, rimAccent, sneakerMat, soleMat, webPrintMat, drawstringMat,
+            phoneMat, phoneScreenMat, beanieMat;
 
         static void EnsureRealMaterials()
         {
@@ -35,6 +36,15 @@ namespace Stunt.EditorTools
             barkMat = Mat("Bark", new Color(0.3f, 0.23f, 0.17f), 0.1f);
             forkGold = Mat("ForkGold", new Color(0.86f, 0.62f, 0.22f), 0.8f, 0.95f);
             rimAccent = Mat("RimAccent", new Color(0.8f, 0.08f, 0.08f), 0.5f);
+            sneakerMat = Mat("Sneaker", new Color(0.93f, 0.93f, 0.91f), 0.35f);
+            soleMat = Mat("SneakerSole", new Color(0.86f, 0.85f, 0.82f), 0.2f);
+            drawstringMat = Mat("Drawstring", new Color(0.9f, 0.9f, 0.88f), 0.2f);
+            phoneMat = Mat("Phone", new Color(0.04f, 0.04f, 0.045f), 0.85f, 0.3f);
+            phoneScreenMat = Mat("PhoneScreen", new Color(0.2f, 0.25f, 0.3f), 0.95f);
+            phoneScreenMat.EnableKeyword("_EMISSION");
+            phoneScreenMat.SetColor("_EmissionColor", new Color(0.55f, 0.7f, 0.9f) * 0.9f);
+            beanieMat = Mat("Beanie", new Color(0.05f, 0.05f, 0.055f), 0.1f);
+            webPrintMat = WebPrintMaterial();
             leafMat = LeafMaterial();
             foreach (var m in new[] { frameMetal, chrome, rubber, seatMat, lensMat, batteryMat, engineMat, springMat, gloveMat, bootMat, guardMat, goggleMat })
                 EditorUtility.SetDirty(m);
@@ -64,13 +74,14 @@ namespace Stunt.EditorTools
 
         static void BuildRider(Transform body, RiderPose p)
         {
-            // Тулуб: джерсі, таз у штанах.
+            // Тулуб: чорне худі (капюшон лежить на спині, кишеня-кенгуру, шнурки, білий принт-павутина на спині), таз у штанах.
             var torso = Part("Torso", body, p.pelvis);
             var kit = new MeshKit();
             var o = Geo.Offset(p.pelvis);
-            kit.Add(Geo.Tube(new[] { p.pelvis + Vector3.up * 0.02f, p.waist, p.chest, p.neck - (p.neck - p.chest).normalized * 0.06f },
-                new[] { 0.15f, 0.13f, 0.155f, 0.13f }, 16, true, 1.3f, 0.78f, Vector3.forward), o, jacket);
-            kit.Add(Geo.Tube(new[] { p.neck - (p.neck - p.chest).normalized * 0.08f, p.neck + (p.head - p.neck) * 0.4f },
+            Vector3 dn = (p.neck - p.chest).normalized;
+            var hoodiePath = new[] { p.pelvis + Vector3.up * 0.02f, p.waist, p.chest, p.neck - dn * 0.06f };
+            AddHoodie(kit, o, hoodiePath, new[] { 0.158f, 0.142f, 0.168f, 0.138f }, true);
+            kit.Add(Geo.Tube(new[] { p.neck - dn * 0.08f, p.neck + (p.head - p.neck) * 0.4f },
                 new[] { 0.06f, 0.055f }, 10, true), o, jacket);
             kit.Add(Geo.Ellipsoid(p.pelvis, new Vector3(0.17f, 0.11f, 0.14f), 14), o, pants);
             kit.Attach(torso, "RiderTorso");
@@ -106,8 +117,9 @@ namespace Stunt.EditorTools
                 var arm = Part(side < 0 ? "Arm_L" : "Arm_R", body, sh);
                 kit = new MeshKit();
                 o = Geo.Offset(sh);
-                kit.Add(Geo.Tube(new[] { sh, el, wr }, new[] { 0.056f, 0.046f, 0.037f }, 12, true, 1f, 1f, Vector3.up), o, jacket);
                 Vector3 hd = (wr - el).normalized;
+                kit.Add(Geo.Tube(new[] { sh, el, wr - hd * 0.03f }, new[] { 0.062f, 0.052f, 0.046f }, 12, true, 1f, 1f, Vector3.up), o, jacket);
+                kit.Add(Geo.Tube(new[] { wr - hd * 0.05f, wr + hd * 0.005f }, new[] { 0.037f, 0.035f }, 12, true), o, jacket); // манжет
                 kit.Add(Geo.Ellipsoid(wr + hd * 0.045f, new Vector3(0.042f, 0.036f, 0.065f), 10, Quaternion.LookRotation(hd)), o, gloveMat);
                 kit.Attach(arm, "Arm");
             }
@@ -143,22 +155,116 @@ namespace Stunt.EditorTools
 
         static void AddThigh(MeshKit kit, Matrix4x4 o, Vector3 hip, Vector3 knee)
         {
-            kit.Add(Geo.Tube(new[] { hip, Vector3.Lerp(hip, knee, 0.5f), knee }, new[] { 0.088f, 0.075f, 0.06f }, 12), o, pants);
-            Vector3 d = (knee - hip).normalized;
-            Vector3 front = Vector3.ProjectOnPlane(Vector3.forward + Vector3.up * 0.3f, d).normalized;
-            kit.Add(Geo.Ellipsoid(knee + front * 0.045f, new Vector3(0.055f, 0.07f, 0.035f), 10, Quaternion.LookRotation(front, -d)), o, guardMat);
+            // Вільні чорні штани-джогери.
+            kit.Add(Geo.Tube(new[] { hip, Vector3.Lerp(hip, knee, 0.5f), knee }, new[] { 0.092f, 0.079f, 0.064f }, 12), o, pants);
         }
 
         static void AddShin(MeshKit kit, Matrix4x4 o, Vector3 knee, Vector3 ankle, Vector3 toe)
         {
-            kit.Add(Geo.Tube(new[] { knee, Vector3.Lerp(knee, ankle, 0.5f) }, new[] { 0.058f, 0.052f }, 12), o, pants);
-            // Високий мотоботинок і ступня.
-            kit.Add(Geo.Tube(new[] { Vector3.Lerp(knee, ankle, 0.35f), ankle }, new[] { 0.064f, 0.058f }, 12), o, bootMat);
-            Vector3 fd = (toe - ankle);
-            kit.Add(Geo.Ellipsoid(ankle + fd * 0.45f + Vector3.down * 0.015f, new Vector3(0.055f, 0.045f, fd.magnitude * 0.75f + 0.04f), 12,
-                Quaternion.LookRotation(fd.normalized)), o, bootMat);
-            kit.Add(Geo.Ellipsoid(ankle + fd * 0.45f + Vector3.down * 0.055f, new Vector3(0.056f, 0.012f, fd.magnitude * 0.8f + 0.045f), 10,
-                Quaternion.LookRotation(Vector3.ProjectOnPlane(fd, Vector3.up).normalized)), o, rubber);
+            Vector3 d = (ankle - knee).normalized;
+            kit.Add(Geo.Tube(new[] { knee, Vector3.Lerp(knee, ankle, 0.5f), ankle - d * 0.02f }, new[] { 0.062f, 0.055f, 0.047f }, 12), o, pants);
+            kit.Add(Geo.Tube(new[] { ankle - d * 0.05f, ankle + d * 0.005f }, new[] { 0.045f, 0.044f }, 12), o, pants); // манжет
+            AddSneaker(kit, o, ankle, toe);
+        }
+
+        /// <summary>Білий кросівок: верх, «комір» навколо щиколотки, товща підошва.</summary>
+        static void AddSneaker(MeshKit kit, Matrix4x4 o, Vector3 ankle, Vector3 toe)
+        {
+            Vector3 fd = toe - ankle;
+            float len = fd.magnitude;
+            Vector3 flat = Vector3.ProjectOnPlane(fd, Vector3.up);
+            if (flat.sqrMagnitude < 1e-4f) flat = Vector3.forward;
+            flat.Normalize();
+            kit.Add(Geo.Ellipsoid(ankle + fd * 0.42f + Vector3.down * 0.012f, new Vector3(0.052f, 0.048f, len * 0.7f + 0.05f), 14,
+                Quaternion.LookRotation(fd.normalized)), o, sneakerMat);
+            kit.Add(Geo.Tube(new[] { ankle + Vector3.down * 0.03f, ankle + Vector3.up * 0.02f }, new[] { 0.05f, 0.047f }, 12, true), o, sneakerMat);
+            kit.Add(Geo.Ellipsoid(ankle + fd * 0.45f + Vector3.down * 0.056f, new Vector3(0.056f, 0.017f, len * 0.8f + 0.058f), 12,
+                Quaternion.LookRotation(flat)), o, soleMat);
+        }
+
+        /// <summary>
+        /// Худі на тулуб по осі path (від таза до шиї): сам тулуб, резинка внизу, кишеня-кенгуру, капюшон за шиєю, шнурки;
+        /// print — білий принт-павутина на спині.
+        /// </summary>
+        static void AddHoodie(MeshKit kit, Matrix4x4 o, Vector3[] path, float[] radii, bool print, Material cloth = null)
+        {
+            cloth = cloth ?? jacket;
+            const float ex = 1.3f, ey = 0.8f;
+            kit.Add(Geo.Tube(path, radii, 24, true, ex, ey, Vector3.forward), o, cloth);
+            Vector3 t0 = (path[1] - path[0]).normalized;
+            Vector3 fwd0 = Vector3.Cross(Vector3.Cross(t0, Vector3.forward).normalized, t0).normalized;
+            // Резинка внизу.
+            kit.Add(Geo.Tube(new[] { path[0] - t0 * 0.03f, path[0] + t0 * 0.035f }, new[] { radii[0] * 1.04f, radii[0] * 1.04f }, 24, true, ex, ey, Vector3.forward), o, cloth);
+            // Кишеня-кенгуру.
+            Vector3 pc = Vector3.Lerp(path[0], path[1], 0.75f);
+            float rp = Mathf.Lerp(radii[0], radii[1], 0.75f);
+            kit.Add(Geo.Ellipsoid(pc + fwd0 * (rp * ey - 0.006f), new Vector3(0.11f, 0.065f, 0.012f), 12, Quaternion.LookRotation(fwd0, t0)), o, cloth);
+            // Капюшон, складений за шиєю, і «комір» з нього.
+            int n = path.Length;
+            Vector3 top = path[n - 1], dn = (path[n - 1] - path[n - 2]).normalized;
+            Vector3 fwdN = Vector3.Cross(Vector3.Cross(dn, Vector3.forward).normalized, dn).normalized;
+            kit.Add(Geo.Ellipsoid(top - fwdN * 0.1f - dn * 0.05f, new Vector3(0.125f, 0.09f, 0.05f), 14, Quaternion.LookRotation(-fwdN, dn)), o, cloth);
+            var roll = new List<Vector3>();
+            var rr = new List<float>();
+            for (int k = 0; k <= 6; k++)
+            {
+                float ang = Mathf.Lerp(-115f, 115f, k / 6f);
+                roll.Add(top + dn * 0.015f + Quaternion.AngleAxis(ang, dn) * (-fwdN) * 0.088f);
+                rr.Add(k == 0 || k == 6 ? 0.02f : 0.032f);
+            }
+            kit.Add(Geo.Tube(roll, rr, 10, true), o, cloth);
+            // Шнурки капюшона.
+            Vector3 side = Vector3.Cross(dn, fwdN).normalized;
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                Vector3 s0 = top + fwdN * 0.075f + side * sx * 0.035f;
+                kit.Add(Geo.Tube(new[] { s0, s0 - dn * 0.16f + fwdN * 0.012f }, new[] { 0.0055f, 0.005f }, 6, true), o, drawstringMat);
+            }
+            if (print)
+                kit.Add(Geo.TubePatch(path, radii, ex, ey, Vector3.forward, Mathf.PI * 1.5f - 1.2f, Mathf.PI * 1.5f + 1.2f, 0.1f, 0.94f, 0.0045f), o, webPrintMat);
+        }
+
+        /// <summary>Білий принт «павутина» (вирізаний по альфі), центр у верхній третині спини.</summary>
+        static Material WebPrintMaterial()
+        {
+            var m = Mat("WebPrint", new Color(0.95f, 0.95f, 0.93f), 0.25f);
+            var tex = GenTexture("WebPrint", 512, 512, (x, y) =>
+            {
+                Vector2 c = new Vector2(256f, 330f);
+                Vector2 d = new Vector2(x, y) - c;
+                float rho = d.magnitude, phi = Mathf.Atan2(d.y, d.x);
+                if (phi < 0f) phi += Mathf.PI * 2f;
+                const int spokes = 13;
+                float sector = Mathf.PI * 2f / spokes;
+                // Трохи нерівні промені.
+                float jitter(int i) => Mathf.Sin(i * 12.9898f) * 0.12f;
+                float best = 1e9f;
+                for (int i = 0; i < spokes; i++)
+                {
+                    float a = i * sector + jitter(i) * sector;
+                    Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                    float along = Vector2.Dot(d, dir);
+                    if (along < 0f) continue;
+                    best = Mathf.Min(best, Mathf.Abs(dir.x * d.y - dir.y * d.x));
+                }
+                float w = 2.6f + rho * 0.004f;
+                float line = best < w ? 1f : 0f;
+                // Кола, що провисають до центру між променями.
+                int si = Mathf.FloorToInt(phi / sector);
+                float f = phi / sector - si;
+                float sag = 1f - 0.13f * Mathf.Sin(Mathf.PI * f);
+                for (int k = 0; k < 9 && line == 0f; k++)
+                {
+                    float R = 24f * Mathf.Pow(1.36f, k) * sag;
+                    if (Mathf.Abs(rho - R) < w) line = 1f;
+                }
+                // Краї розірвані: далеко від центру павутина рідшає.
+                float edge = Mathf.InverseLerp(330f, 250f, rho + Mathf.PerlinNoise(x * 0.02f, y * 0.02f) * 70f);
+                bool keep = line > 0f && edge > 0.2f && x > 6 && x < 506 && y > 6 && y < 506;
+                return new Color(1f, 1f, 1f, keep ? 1f : 0f);
+            });
+            Cutout(m, tex, false);
+            return m;
         }
 
         // ================================================================ Колеса
@@ -493,36 +599,107 @@ namespace Stunt.EditorTools
 
         // ================================================================ Пішоходи
 
+        enum Outfit { Plain, Puffer, Hoodie }
+
         /// <summary>
-        /// Людина у звичайному одязі. Корінь — на рівні ступень; Leg_*/Arm_* — шарніри в стегнах і плечах
-        /// (їх гойдає анімація ходьби). Повертає шарніри ніг і рук.
+        /// Людина. Корінь — на рівні ступень; Leg_*/Arm_* — шарніри в стегнах і плечах (їх гойдає анімація ходьби).
+        /// Одяг: Plain — проста кофта; Puffer — стьобаний пуховик (skirt — довгий, до колін); Hoodie — худі (print — павутина на спині).
+        /// phone — права рука тримає телефон перед собою. Повертає шарніри ніг і рук.
         /// </summary>
         static (Transform legL, Transform legR, Transform armL, Transform armR) BuildPerson(Transform body, Material shirt, Material pantsMat,
-            Material skin, Material hair, Material shoes, bool longHair, bool skirt)
+            Material skin, Material hair, Material shoes, bool longHair, bool skirt, Outfit outfit = Outfit.Plain, bool phone = false,
+            bool beanie = false, bool hood = false, bool print = false)
         {
             var kit = new MeshKit();
             Vector3 pelvis = new Vector3(0f, 0.96f, 0f), chest = new Vector3(0f, 1.3f, 0.01f), neck = new Vector3(0f, 1.5f, 0f), head = new Vector3(0f, 1.66f, 0.02f);
-            kit.Add(Geo.Tube(new[] { pelvis + Vector3.up * 0.04f, new Vector3(0f, 1.12f, 0f), chest, neck - Vector3.up * 0.05f },
-                new[] { 0.14f, 0.125f, 0.15f, 0.13f }, 16, true, 1.3f, 0.75f, Vector3.forward), shirt);
+            bool longCoat = outfit == Outfit.Puffer && skirt;
+            bool dress = outfit == Outfit.Plain && skirt;
             kit.Add(Geo.Ellipsoid(pelvis, new Vector3(0.16f, 0.11f, 0.12f), 14), pantsMat);
-            if (skirt) kit.Add(Geo.Tube(new[] { pelvis + Vector3.up * 0.04f, pelvis + Vector3.down * 0.35f }, new[] { 0.16f, 0.22f }, 16, false, 1f, 0.8f, Vector3.forward), pantsMat);
+            if (outfit == Outfit.Puffer)
+            {
+                // Стьобаний пуховик: «валики» — товщі й тонші кільця по черзі.
+                float hem = longCoat ? 0.6f : 0.84f;
+                const int n = 11;
+                var path = new Vector3[n];
+                var rad = new float[n];
+                for (int k = 0; k < n; k++)
+                {
+                    float y = Mathf.Lerp(hem, 1.45f, k / (float)(n - 1));
+                    path[k] = new Vector3(0f, y, y > 1.1f ? 0.01f : 0f);
+                    float baseR = y < 1.12f ? Mathf.Lerp(longCoat ? 0.185f : 0.165f, 0.158f, Mathf.InverseLerp(hem, 1.12f, y))
+                        : y < 1.32f ? Mathf.Lerp(0.158f, 0.175f, Mathf.InverseLerp(1.12f, 1.32f, y))
+                        : Mathf.Lerp(0.175f, 0.14f, Mathf.InverseLerp(1.32f, 1.45f, y));
+                    rad[k] = baseR + (k % 2 == 1 ? 0.012f : 0f);
+                }
+                kit.Add(Geo.Tube(path, rad, 20, true, 1.27f, 0.84f, Vector3.forward), shirt);
+                // Високий комір і блискавка.
+                kit.Add(Geo.Tube(new[] { new Vector3(0f, 1.42f, 0f), new Vector3(0f, 1.57f, 0.005f) }, new[] { 0.088f, 0.075f }, 16, false), shirt);
+                kit.Add(Geo.Tube(new[] { new Vector3(0f, hem + 0.02f, 0.14f), new Vector3(0f, 1.12f, 0.148f), new Vector3(0f, 1.3f, 0.157f), new Vector3(0f, 1.52f, 0.083f) },
+                    new[] { 0.005f, 0.005f, 0.005f, 0.005f }, 6, true), phoneMat);
+                if (hood) kit.Add(Geo.Ellipsoid(new Vector3(0f, 1.47f, -0.13f), new Vector3(0.13f, 0.09f, 0.06f), 14), shirt);
+            }
+            else if (outfit == Outfit.Hoodie)
+            {
+                var path = new[] { pelvis + Vector3.up * 0.0f, new Vector3(0f, 1.12f, 0f), chest, neck - Vector3.up * 0.05f };
+                AddHoodie(kit, Matrix4x4.identity, path, new[] { 0.152f, 0.138f, 0.158f, 0.132f }, print, shirt);
+            }
+            else
+            {
+                kit.Add(Geo.Tube(new[] { pelvis + Vector3.up * 0.04f, new Vector3(0f, 1.12f, 0f), chest, neck - Vector3.up * 0.05f },
+                    new[] { 0.14f, 0.125f, 0.15f, 0.13f }, 16, true, 1.3f, 0.75f, Vector3.forward), shirt);
+                if (dress) kit.Add(Geo.Tube(new[] { pelvis + Vector3.up * 0.04f, pelvis + Vector3.down * 0.35f }, new[] { 0.16f, 0.22f }, 16, false, 1f, 0.8f, Vector3.forward), pantsMat);
+            }
             kit.Add(Geo.Tube(new[] { neck - Vector3.up * 0.06f, neck + Vector3.up * 0.08f }, new[] { 0.055f, 0.05f }, 10), skin);
-            kit.Add(Geo.Ellipsoid(head, new Vector3(0.09f, 0.115f, 0.105f), 16), skin);
-            kit.Add(Geo.Ellipsoid(head + new Vector3(0f, -0.005f, 0.105f), new Vector3(0.016f, 0.022f, 0.02f), 8), skin); // ніс
-            kit.Add(Geo.Ellipsoid(head + new Vector3(-0.09f, 0f, 0f), new Vector3(0.012f, 0.03f, 0.02f), 6), skin);
-            kit.Add(Geo.Ellipsoid(head + new Vector3(0.09f, 0f, 0f), new Vector3(0.012f, 0.03f, 0.02f), 6), skin);
-            kit.Add(Geo.Ellipsoid(head + new Vector3(0f, 0.035f, -0.012f), new Vector3(0.097f, 0.095f, 0.108f), 14), hair);
+            // Голова: череп, щелепа, ніс, вуха, брови.
+            kit.Add(Geo.Ellipsoid(head, new Vector3(0.088f, 0.112f, 0.102f), 18), skin);
+            kit.Add(Geo.Ellipsoid(head + new Vector3(0f, -0.055f, 0.012f), new Vector3(0.066f, 0.05f, 0.07f), 14), skin);
+            kit.Add(Geo.Ellipsoid(head + new Vector3(0f, -0.01f, 0.102f), new Vector3(0.015f, 0.024f, 0.021f), 8), skin); // ніс
+            kit.Add(Geo.Ellipsoid(head + new Vector3(-0.088f, 0f, 0f), new Vector3(0.012f, 0.03f, 0.02f), 6), skin);
+            kit.Add(Geo.Ellipsoid(head + new Vector3(0.088f, 0f, 0f), new Vector3(0.012f, 0.03f, 0.02f), 6), skin);
+            foreach (float bx in new[] { -0.035f, 0.035f })
+                kit.Add(Geo.Ellipsoid(head + new Vector3(bx, 0.03f, 0.092f), new Vector3(0.02f, 0.005f, 0.007f), 6), hair);
+            if (beanie)
+            {
+                kit.Add(Geo.Ellipsoid(head + new Vector3(0f, 0.045f, -0.008f), new Vector3(0.099f, 0.098f, 0.11f), 16), beanieMat);
+                kit.Add(Geo.Tube(new[] { head + new Vector3(0f, 0.025f, -0.01f), head + new Vector3(0f, 0.06f, -0.015f) }, new[] { 0.104f, 0.102f }, 18, false, 1f, 1.08f, Vector3.forward), beanieMat);
+            }
+            else kit.Add(Geo.Ellipsoid(head + new Vector3(0f, 0.035f, -0.012f), new Vector3(0.096f, 0.094f, 0.107f), 14), hair);
             if (longHair) kit.Add(Geo.Ellipsoid(head + new Vector3(0f, -0.08f, -0.06f), new Vector3(0.09f, 0.14f, 0.06f), 12), hair);
             kit.Attach(body.gameObject, "PersonBody");
 
             Transform Arm(int s)
             {
+                bool holds = phone && s > 0;
                 Vector3 sh = new Vector3(s * 0.2f, 1.45f, 0f), el = new Vector3(s * 0.23f, 1.17f, -0.01f), wr = new Vector3(s * 0.24f, 0.93f, 0.03f);
+                if (outfit == Outfit.Puffer) { sh.x += s * 0.02f; el.x += s * 0.03f; wr.x += s * 0.02f; }
+                if (holds) { el = new Vector3(s * 0.22f, 1.18f, 0.04f); wr = new Vector3(s * 0.1f, 1.23f, 0.27f); }
                 var go = Part(s < 0 ? "Arm_L" : "Arm_R", body, sh);
                 var k = new MeshKit();
                 var o = Geo.Offset(sh);
-                k.Add(Geo.Tube(new[] { sh, el, wr }, new[] { 0.05f, 0.042f, 0.034f }, 10, true, 1f, 1f, Vector3.forward), o, shirt);
-                k.Add(Geo.Ellipsoid(wr + Vector3.down * 0.06f, new Vector3(0.028f, 0.06f, 0.04f), 8), o, skin);
+                Vector3 hd = (wr - el).normalized;
+                if (outfit == Outfit.Puffer)
+                {
+                    var path = new[] { sh, Vector3.Lerp(sh, el, 0.33f), Vector3.Lerp(sh, el, 0.66f), el, Vector3.Lerp(el, wr, 0.33f), Vector3.Lerp(el, wr, 0.66f), wr - hd * 0.02f };
+                    var rad = new[] { 0.068f, 0.072f, 0.064f, 0.066f, 0.056f, 0.058f, 0.05f };
+                    k.Add(Geo.Tube(path, rad, 12, true, 1f, 1f, Vector3.forward), o, shirt);
+                }
+                else
+                    k.Add(Geo.Tube(new[] { sh, el, wr }, new[] { 0.055f, 0.047f, 0.04f }, 10, true, 1f, 1f, Vector3.forward), o, shirt);
+                if (holds)
+                {
+                    Vector3 hand = wr + hd * 0.05f;
+                    k.Add(Geo.Ellipsoid(hand, new Vector3(0.03f, 0.04f, 0.055f), 8, Quaternion.LookRotation(hd)), o, skin);
+                    Vector3 face = new Vector3(0f, 1.64f, 0.1f);
+                    Vector3 pc = hand + new Vector3(0f, 0.035f, 0.02f);
+                    Vector3 nrm = (face - pc).normalized;
+                    Vector3 along = Vector3.ProjectOnPlane(hd + Vector3.left * 0.0f, nrm).normalized;
+                    var q = Quaternion.LookRotation(along, nrm);
+                    var cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+                    k.Add(Object.Instantiate(cube), o * Matrix4x4.TRS(pc, q, new Vector3(0.072f, 0.009f, 0.15f)), phoneMat);
+                    k.Add(Object.Instantiate(cube), o * Matrix4x4.TRS(pc + nrm * 0.005f, q, new Vector3(0.064f, 0.002f, 0.136f)), phoneScreenMat);
+                }
+                else
+                    k.Add(Geo.Ellipsoid(wr + Vector3.down * 0.06f, new Vector3(0.028f, 0.06f, 0.04f), 8), o, skin);
                 k.Attach(go, "Arm");
                 return go.transform;
             }
@@ -533,8 +710,10 @@ namespace Stunt.EditorTools
                 var go = Part(s < 0 ? "Leg_L" : "Leg_R", body, hip);
                 var k = new MeshKit();
                 var o = Geo.Offset(hip);
-                k.Add(Geo.Tube(new[] { hip, knee, ankle + Vector3.up * 0.04f }, new[] { 0.08f, 0.055f, 0.045f }, 10), o, skirt ? skin : pantsMat);
-                k.Add(Geo.Ellipsoid(ankle + new Vector3(0f, -0.03f, 0.05f), new Vector3(0.048f, 0.045f, 0.12f), 10), o, shoes);
+                // Прямі джинси (трохи ширші внизу) і кросівки з підошвою.
+                k.Add(Geo.Tube(new[] { hip, knee, ankle + Vector3.up * 0.035f }, new[] { 0.08f, 0.058f, 0.05f }, 12), o, dress ? skin : pantsMat);
+                k.Add(Geo.Ellipsoid(ankle + new Vector3(0f, -0.022f, 0.045f), new Vector3(0.05f, 0.045f, 0.122f), 12), o, shoes);
+                k.Add(Geo.Ellipsoid(ankle + new Vector3(0f, -0.07f, 0.045f), new Vector3(0.05f, 0.017f, 0.127f), 10), o, shoes == sneakerMat ? soleMat : shoes);
                 k.Attach(go, "Leg");
                 return go.transform;
             }

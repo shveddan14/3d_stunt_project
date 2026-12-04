@@ -23,23 +23,24 @@ namespace Stunt.EditorTools
             public Vector2 windshieldBottom, windshieldTop, rearTop, rearBottom;
         }
 
+        /// <summary>Довгий бізнес-седан: довгий капот, низький дах, що плавно стікає на короткий багажник.</summary>
         static readonly CarShape Sedan = new CarShape
         {
-            name = "Sedan", length = 4.6f, width = 1.82f, wheelBase = 2.7f, wheelR = 0.33f, roofTaper = 0.2f,
+            name = "Sedan", length = 5.05f, width = 1.9f, wheelBase = 3.05f, wheelR = 0.35f, roofTaper = 0.22f,
             top = new[]
             {
-                new Vector2(-2.30f, 0.30f), new Vector2(-2.33f, 0.62f), new Vector2(-2.28f, 0.86f), new Vector2(-2.15f, 0.98f),
-                new Vector2(-1.65f, 1.03f), new Vector2(-1.05f, 1.40f), new Vector2(-0.80f, 1.46f), new Vector2(0.30f, 1.47f),
-                new Vector2(0.55f, 1.42f), new Vector2(1.15f, 1.04f), new Vector2(1.90f, 0.93f), new Vector2(2.22f, 0.82f),
-                new Vector2(2.33f, 0.62f), new Vector2(2.30f, 0.30f),
+                new Vector2(-2.50f, 0.30f), new Vector2(-2.54f, 0.60f), new Vector2(-2.48f, 0.87f), new Vector2(-2.30f, 0.99f),
+                new Vector2(-1.82f, 1.03f), new Vector2(-1.18f, 1.39f), new Vector2(-0.86f, 1.46f), new Vector2(0.22f, 1.47f),
+                new Vector2(0.52f, 1.42f), new Vector2(1.22f, 1.03f), new Vector2(1.95f, 0.94f), new Vector2(2.36f, 0.84f),
+                new Vector2(2.50f, 0.62f), new Vector2(2.53f, 0.30f),
             },
             window = new[]
             {
-                new Vector2(-1.52f, 1.06f), new Vector2(-1.02f, 1.36f), new Vector2(-0.78f, 1.41f), new Vector2(0.28f, 1.42f),
-                new Vector2(0.50f, 1.38f), new Vector2(1.04f, 1.06f),
+                new Vector2(-1.66f, 1.07f), new Vector2(-1.15f, 1.36f), new Vector2(-0.85f, 1.415f), new Vector2(0.21f, 1.425f),
+                new Vector2(0.48f, 1.38f), new Vector2(1.12f, 1.07f),
             },
-            windshieldBottom = new Vector2(1.13f, 1.05f), windshieldTop = new Vector2(0.56f, 1.41f),
-            rearTop = new Vector2(-1.03f, 1.39f), rearBottom = new Vector2(-1.62f, 1.04f),
+            windshieldBottom = new Vector2(1.20f, 1.05f), windshieldTop = new Vector2(0.53f, 1.41f),
+            rearTop = new Vector2(-1.16f, 1.38f), rearBottom = new Vector2(-1.76f, 1.05f),
         };
 
         static readonly CarShape Hatch = new CarShape
@@ -61,6 +62,7 @@ namespace Stunt.EditorTools
         };
 
         static Mesh carBodySedan, carBodyHatch, carGlassSedan, carGlassHatch, rimMesh;
+        static Material chromeMat, rimDark, tireSide;
         static readonly System.Random plateRng = new System.Random(3107);
 
         static void EnsureCarMeshes()
@@ -71,6 +73,9 @@ namespace Stunt.EditorTools
             carGlassSedan = SaveMesh(BuildGlass(Sedan), "CarGlass_Sedan");
             carGlassHatch = SaveMesh(BuildGlass(Hatch), "CarGlass_Hatch");
             rimMesh = SaveMesh(BuildRim(), "CarRim");
+            chromeMat = Mat("CarChrome", new Color(0.82f, 0.83f, 0.85f), 0.92f, 1f);
+            rimDark = Mat("RimDark", new Color(0.13f, 0.13f, 0.14f), 0.8f, 1f);
+            tireSide = Mat("TireSide", new Color(0.05f, 0.05f, 0.055f), 0.25f);
         }
 
         static Mesh SaveMesh(Mesh m, string name)
@@ -122,7 +127,17 @@ namespace Stunt.EditorTools
         }
 
         /// <summary>Напівширина кузова на висоті y: дах вужчий (завал боковин).</summary>
-        static float HalfWidth(CarShape c, float y) => c.width * 0.5f - c.roofTaper * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.95f, 1.5f, y));
+        static float HalfWidth(CarShape c, float y) => c.width * 0.5f - c.roofTaper * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.95f, 1.5f, y))
+            - 0.04f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.6f, y)));
+
+        /// <summary>Напівширина з урахуванням заокруглених у плані кутів (ніс і корма звужуються).</summary>
+        static float HalfWidth(CarShape c, float y, float z)
+        {
+            float w = HalfWidth(c, y);
+            float half = c.length * 0.5f, start = half - 0.55f;
+            float t = Mathf.Clamp01((Mathf.Abs(z) - start) / (half + 0.05f - start));
+            return w - 0.2f * (1f - Mathf.Sqrt(1f - t * t));
+        }
 
         static Mesh BuildBody(CarShape c)
         {
@@ -148,7 +163,7 @@ namespace Stunt.EditorTools
             var verts = new List<Vector3>();
             var tris = new List<int>();
             // Чотири зрізи по ширині: лівий борт (inner), лівий край (outline), правий край, правий борт.
-            Vector3 P(Vector2 zy, float side, float inset) => new Vector3(side * (HalfWidth(c, zy.y) - inset), zy.y, zy.x);
+            Vector3 P(Vector2 zy, float side, float inset) => new Vector3(side * (HalfWidth(c, zy.y, zy.x) - inset), zy.y, zy.x);
             var slices = new[] { (inner, -1f, 0f), (outline.ToArray(), -1f, bevel), (outline.ToArray(), 1f, bevel), (inner, 1f, 0f) };
             int baseIdx = 0;
             foreach (var (pts, side, inset) in slices)
@@ -234,28 +249,38 @@ namespace Stunt.EditorTools
             return mesh;
         }
 
-        /// <summary>Диск колеса: обід і п'ять спиць (у площині XY, вісь — Z).</summary>
+        /// <summary>Диск колеса: широкий обідок, 10 тонких спиць парами і маточина (у площині XY, вісь — Z).</summary>
         static Mesh BuildRim()
         {
             var combine = new List<CombineInstance>();
             var cyl = Resources.GetBuiltinResource<Mesh>("Cylinder.fbx");
             var cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-            // Обід.
-            combine.Add(new CombineInstance { mesh = cyl, transform = Matrix4x4.TRS(Vector3.zero, Quaternion.Euler(90f, 0f, 0f), new Vector3(0.42f, 0.02f, 0.42f)) });
-            combine.Add(new CombineInstance { mesh = cyl, transform = Matrix4x4.TRS(new Vector3(0f, 0f, 0.025f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.12f, 0.03f, 0.12f)) });
-            for (int k = 0; k < 5; k++)
+            // Вбудований циліндр: діаметр 1, висота 2 (по Y). Обідок — тонкі «кільця» з 24 пластин.
+            const int seg = 24;
+            for (int k = 0; k < seg; k++)
             {
-                var rot = Quaternion.Euler(0f, 0f, k * 72f);
-                combine.Add(new CombineInstance { mesh = cube, transform = Matrix4x4.TRS(rot * new Vector3(0f, 0.11f, 0.02f), rot, new Vector3(0.06f, 0.2f, 0.03f)) });
+                var rot = Quaternion.Euler(0f, 0f, k * 360f / seg);
+                combine.Add(new CombineInstance { mesh = cube, transform = Matrix4x4.TRS(rot * new Vector3(0f, 0.235f, 0.01f), rot, new Vector3(0.068f, 0.035f, 0.06f)) });
+            }
+            // Маточина з кришкою.
+            combine.Add(new CombineInstance { mesh = cyl, transform = Matrix4x4.TRS(new Vector3(0f, 0f, 0.035f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.11f, 0.02f, 0.11f)) });
+            // Спиці парами (V-подібно), трохи вигнуті вглиб до центру.
+            for (int k = 0; k < 5; k++)
+            for (int h = -1; h <= 1; h += 2)
+            {
+                var rot = Quaternion.Euler(0f, 0f, k * 72f + h * 7f);
+                var tilt = Quaternion.Euler(-8f, 0f, 0f);
+                combine.Add(new CombineInstance { mesh = cube, transform = Matrix4x4.TRS(rot * new Vector3(0f, 0.135f, 0.028f), rot * tilt, new Vector3(0.028f, 0.19f, 0.025f)) });
             }
             var m = new Mesh();
             m.CombineMeshes(combine.ToArray(), true, true);
-            // Нормуємо розмір: діаметр диска 0.44 м (вбудовані сітки можуть мати інший масштаб).
+            // Діаметр диска 0.5 м для колеса радіусом 0.33 (решта — гума).
             m.RecalculateBounds();
-            float scaleK = 0.44f / Mathf.Max(0.001f, Mathf.Max(m.bounds.size.x, m.bounds.size.y));
+            float scaleK = 0.5f / Mathf.Max(0.001f, Mathf.Max(m.bounds.size.x, m.bounds.size.y));
             var v = m.vertices;
             for (int i = 0; i < v.Length; i++) v[i] *= scaleK;
             m.vertices = v;
+            m.RecalculateNormals();
             m.RecalculateBounds();
             return m;
         }
@@ -340,22 +365,39 @@ namespace Stunt.EditorTools
             MeshObject("Glass", car, hatch ? carGlassHatch : carGlassSedan, glass, Vector3.zero, Quaternion.identity, Vector3.one);
 
             float hw = c.width * 0.5f, front = c.top[c.top.Length - 3].x, rear = c.top[2].x;
-            // Фари, задні ліхтарі, ґрати, номери, бампери-накладки.
+            // Тонкі LED-фари з «бровою» денних вогнів, вузькі задні ліхтарі, що заходять на крило.
             foreach (float s in new[] { -1f, 1f })
             {
-                Cube("Headlight", car, new Vector3(s * (hw - 0.3f), 0.78f, front - 0.01f), new Vector3(0.42f, 0.12f, 0.08f), headlight, false,
-                    Quaternion.Euler(0f, s * -12f, 0f));
-                Cube("Taillight", car, new Vector3(s * (hw - 0.22f), 0.86f, rear + 0.04f), new Vector3(0.36f, 0.12f, 0.08f), taillight, false);
-                // Дзеркало.
-                Cube("Mirror", car, new Vector3(s * (HalfWidth(c, 1.08f) + 0.09f), 1.1f, c.windshieldBottom.x - 0.12f),
-                    new Vector3(0.16f, 0.11f, 0.07f), paint, false);
-                // Ручки дверей.
-                Cube("Handle", car, new Vector3(s * (hw + 0.005f), 0.98f, 0.15f), new Vector3(0.02f, 0.03f, 0.16f), carDark, false);
-                Cube("Handle", car, new Vector3(s * (hw + 0.005f), 0.98f, -0.85f), new Vector3(0.02f, 0.03f, 0.16f), carDark, false);
+                Cube("Headlight", car, new Vector3(s * (hw - 0.3f), 0.8f, front - 0.0f), new Vector3(0.46f, 0.075f, 0.08f), headlight, false,
+                    Quaternion.Euler(0f, s * -14f, 0f));
+                Cube("DRL", car, new Vector3(s * (hw - 0.3f), 0.752f, front - 0.0f), new Vector3(0.4f, 0.018f, 0.07f), headlight, false,
+                    Quaternion.Euler(0f, s * -14f, 0f));
+                Cube("Taillight", car, new Vector3(s * (hw - 0.24f), 0.9f, rear + 0.04f), new Vector3(0.42f, 0.07f, 0.08f), taillight, false);
+                Cube("Taillight", car, new Vector3(s * (hw - 0.03f), 0.9f, rear + 0.2f), new Vector3(0.06f, 0.06f, 0.26f), taillight, false);
+                // Дзеркало на ніжці.
+                Cube("Mirror", car, new Vector3(s * (HalfWidth(c, 1.08f) + 0.1f), 1.12f, c.windshieldBottom.x - 0.15f),
+                    new Vector3(0.18f, 0.1f, 0.09f), paint, false);
+                // Хромована рамка бокових вікон (низ + верх).
+                float bx = HalfWidth(c, 1.07f) + 0.008f;
+                float z0 = c.window[0].x, z1 = c.window[c.window.Length - 1].x;
+                Cube("Chrome", car, new Vector3(s * bx, 1.06f, (z0 + z1) * 0.5f), new Vector3(0.014f, 0.022f, z1 - z0), chromeMat, false);
+                float rx = HalfWidth(c, 1.42f) + 0.006f;
+                Cube("Chrome", car, new Vector3(s * rx, 1.43f, (c.window[2].x + c.window[3].x) * 0.5f),
+                    new Vector3(0.012f, 0.016f, c.window[3].x - c.window[2].x), chromeMat, false);
+                // Ручки дверей у колір кузова з хромом.
+                Cube("Handle", car, new Vector3(s * (hw + 0.004f), 0.99f, 0.2f), new Vector3(0.02f, 0.025f, 0.17f), chromeMat, false);
+                Cube("Handle", car, new Vector3(s * (hw + 0.004f), 0.99f, -0.9f), new Vector3(0.02f, 0.025f, 0.17f), chromeMat, false);
+                // Поріг — темна смуга внизу дверей.
+                Cube("Sill", car, new Vector3(s * (hw - 0.02f), 0.33f, 0f), new Vector3(0.04f, 0.07f, c.wheelBase - 0.85f), carDark, false);
+                // Вихлопні патрубки.
+                Primitive(PrimitiveType.Cylinder, "Exhaust", car, new Vector3(s * 0.55f, 0.36f, rear + 0.02f), new Vector3(0.09f, 0.06f, 0.09f),
+                    chromeMat, false, Quaternion.Euler(90f, 0f, 0f));
             }
-            Cube("Grille", car, new Vector3(0f, 0.6f, front + 0.06f), new Vector3(c.width * 0.45f, 0.16f, 0.06f), carDark, false);
-            Cube("Bumper_F", car, new Vector3(0f, 0.38f, front + 0.08f), new Vector3(c.width * 0.92f, 0.12f, 0.08f), carDark, false);
-            Cube("Bumper_R", car, new Vector3(0f, 0.4f, rear - 0.05f), new Vector3(c.width * 0.92f, 0.12f, 0.08f), carDark, false);
+            // Ґрати: темні, у хромовій рамці.
+            Cube("GrilleFrame", car, new Vector3(0f, 0.64f, front + 0.055f), new Vector3(0.62f, 0.2f, 0.05f), chromeMat, false);
+            Cube("Grille", car, new Vector3(0f, 0.64f, front + 0.07f), new Vector3(0.57f, 0.16f, 0.05f), carDark, false);
+            Cube("Bumper_F", car, new Vector3(0f, 0.38f, front + 0.08f), new Vector3(c.width * 0.86f, 0.12f, 0.08f), carDark, false);
+            Cube("Bumper_R", car, new Vector3(0f, 0.4f, rear - 0.05f), new Vector3(c.width * 0.86f, 0.12f, 0.08f), carDark, false);
             Cube("Plate_F", car, new Vector3(0f, 0.46f, front + 0.12f), new Vector3(0.52f, 0.11f, 0.02f), lineWhite, false);
             Cube("Plate_R", car, new Vector3(0f, 0.62f, rear - 0.06f), new Vector3(0.52f, 0.11f, 0.02f), lineWhite, false);
             // Світлова смуга через усю корму між задніми ліхтарями.
@@ -383,8 +425,11 @@ namespace Stunt.EditorTools
                 Primitive(PrimitiveType.Cylinder, "Tire", w, Vector3.zero, new Vector3(c.wheelR * 2f, 0.11f, c.wheelR * 2f), tire, false,
                     Quaternion.Euler(0f, 0f, 90f));
                 float side = Mathf.Sign(wp.x);
-                MeshObject("Rim", w, rimMesh, rimMetal, new Vector3(side * 0.1f, 0f, 0f), Quaternion.Euler(0f, side * 90f, 0f),
+                MeshObject("Rim", w, rimMesh, hatch ? rimMetal : rimDark, new Vector3(side * 0.1f, 0f, 0f), Quaternion.Euler(0f, side * 90f, 0f),
                     Vector3.one * (c.wheelR / 0.33f));
+                // Глибина диска: темна «чаша» за спицями.
+                Primitive(PrimitiveType.Cylinder, "RimBack", w, new Vector3(side * 0.06f, 0f, 0f), new Vector3(c.wheelR * 1.45f, 0.01f, c.wheelR * 1.45f),
+                    tireSide, false, Quaternion.Euler(0f, 0f, 90f));
                 wheels[n++] = w;
             }
             return wheels;
