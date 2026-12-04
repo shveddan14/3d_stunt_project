@@ -28,7 +28,7 @@ namespace Stunt
 
         public bool Ready { get; private set; }
         public bool Busy { get; private set; }
-        public bool Online => Ready && AuthenticationService.Instance.IsSignedIn;
+        public bool Online => Ready && UnityServices.State == ServicesInitializationState.Initialized && AuthenticationService.Instance.IsSignedIn;
         public bool IsGuest => string.IsNullOrEmpty(Username);
         public string Username { get; private set; }
         public string PlayerName => Online ? AuthenticationService.Instance.PlayerName : null;

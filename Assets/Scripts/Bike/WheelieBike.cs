@@ -368,7 +368,7 @@ namespace Stunt
             // а з гребеня чи трампліна байк злітає з цією швидкістю).
             float vy = rb.linearVelocity.y;
             if (Grounded && slopeValid)
-                vy = Mathf.Lerp(vy, Speed * Mathf.Tan(groundSlope * Mathf.Deg2Rad), 1f - Mathf.Exp(-10f * dt));
+                vy = Mathf.Lerp(vy, Speed * Mathf.Tan(groundSlope * Mathf.Deg2Rad), 1f - Mathf.Exp(-6f * dt));
             rb.linearVelocity = fwd * Speed + right * Slip + Vector3.up * vy + pivotVelocity;
             pivotVelocity = Vector3.zero;
         }
@@ -403,7 +403,7 @@ namespace Stunt
             slopeValid = hitR && hitF && nearGround;
             groundSlope = slopeValid ? Mathf.Clamp(Mathf.Atan2(groundFront - groundRear, profile.wheelbase) * Mathf.Rad2Deg, -40f, 40f) : groundSlope;
             if (slopeValid)
-                terrainPitch = Mathf.Lerp(terrainPitch, groundSlope, 1f - Mathf.Exp(-14f * dt));
+                terrainPitch = Mathf.Lerp(terrainPitch, groundSlope, 1f - Mathf.Exp(-7f * dt));
             else
                 terrainPitch = Mathf.MoveTowards(terrainPitch, 0f, 25f * dt); // у польоті повільно вирівнюється
 
@@ -413,7 +413,7 @@ namespace Stunt
             if (nearGround && CastGround(pos + rightV * 0.35f + Vector3.up * top, out float hRight, out _)
                 && CastGround(pos - rightV * 0.35f + Vector3.up * top, out float hLeft, out _))
                 side = Mathf.Clamp(Mathf.Atan2(hRight - hLeft, 0.7f) * Mathf.Rad2Deg, -25f, 25f);
-            terrainRoll = Mathf.Lerp(terrainRoll, side, 1f - Mathf.Exp(-10f * dt));
+            terrainRoll = Mathf.Lerp(terrainRoll, side, 1f - Mathf.Exp(-5f * dt));
         }
 
         bool CastGround(Vector3 from, out float height, out float grip)
@@ -453,32 +453,34 @@ namespace Stunt
             prevCompRear = compRear;
             prevCompFront = compFront;
             // Стиск: скільки колесо «зайшло» в землю відносно вільного ходу. У спокої — springSag.
-            compRear = groundRear - y + p.springSag;
-            compFront = groundFront - y + p.springSag;
+            // М'яка підвіска: пружина м'якша за профіль, хід довший, гасіння сильніше (без підскоків).
+            float sag = p.springSag * SoftSag, travel = p.suspensionTravel * SoftTravel;
+            compRear = groundRear - y + sag;
+            compFront = groundFront - y + sag;
             contactRear = rearDown && compRear > 0f;
             contactFront = frontDown && compFront > 0f;
             Grounded = contactRear || (rearDown && compRear > -0.04f);
 
-            float k = rb.mass * G / (2f * p.springSag);
-            float c = 2f * Mathf.Sqrt(k * rb.mass * 0.5f) * p.springDamping;
+            float k = rb.mass * G / (2f * sag);
+            float c = 2f * Mathf.Sqrt(k * rb.mass * 0.5f) * Mathf.Max(p.springDamping, SoftDamping);
             float force = 0f;
             float bump = 0f;
             if (contactRear)
             {
                 float rate = (compRear - prevCompRear) / dt;
                 force += k * compRear + c * rate;
-                if (compRear > p.suspensionTravel) force += k * 8f * (compRear - p.suspensionTravel); // упор
+                if (compRear > travel) force += k * 4f * (compRear - travel); // упор
                 bump = Mathf.Max(bump, rate);
             }
             if (contactFront)
             {
                 float rate = (compFront - prevCompFront) / dt;
                 force += k * compFront + c * rate;
-                if (compFront > p.suspensionTravel) force += k * 8f * (compFront - p.suspensionTravel);
+                if (compFront > travel) force += k * 4f * (compFront - travel);
                 bump = Mathf.Max(bump, rate);
             }
             if (force > 0f) rb.AddForce(Vector3.up * force, ForceMode.Force);
-            if (bump > 1.2f) Bumped?.Invoke(Mathf.Clamp01((bump - 1.2f) / 4f));
+            if (bump > 1.6f) Bumped?.Invoke(Mathf.Clamp01((bump - 1.2f) / 4f));
 
             // Перешкода під колесом на швидкості підкидає це колесо.
             float riseF = (groundFront - prevGroundFront) / dt;
@@ -487,15 +489,15 @@ namespace Stunt
             {
                 // Лише РІЗКА різниця між колесами (перешкода), а не рівний підйом гори.
                 float relF = riseF - riseR, relR = riseR - riseF;
-                if (frontDown && Pitch >= -0.01f && relF > 0.4f && riseF < 20f)
+                if (frontDown && Pitch >= -0.01f && relF > 0.7f && riseF < 20f)
                 {
                     Pitch = Mathf.Max(Pitch, 0.05f);
-                    PitchVelocity += relF * p.bumpKick;
+                    PitchVelocity += relF * p.bumpKick * SoftBump;
                 }
-                else if (rearDown && Pitch <= 0.01f && relR > 0.4f && riseR < 20f)
+                else if (rearDown && Pitch <= 0.01f && relR > 0.7f && riseR < 20f)
                 {
                     Pitch = Mathf.Min(Pitch, -0.05f);
-                    PitchVelocity -= relR * p.bumpKick * 0.6f;
+                    PitchVelocity -= relR * p.bumpKick * 0.6f * SoftBump;
                 }
             }
         }
@@ -672,7 +674,7 @@ namespace Stunt
         void LandingHit(float impactDegPerSec)
         {
             if (impactDegPerSec < 5f) return;
-            float push = impactDegPerSec * profile.landingCompression;
+            float push = impactDegPerSec * profile.landingCompression * SoftLanding;
             rb.AddForce(Vector3.down * push, ForceMode.VelocityChange);
             Bumped?.Invoke(Mathf.Clamp01(impactDegPerSec / 200f));
         }
@@ -760,6 +762,9 @@ namespace Stunt
         }
 
         public CrashKind LastCrash { get; private set; }
+
+        // М'якість фізики (множники до профілю транспорту).
+        const float SoftSag = 1.7f, SoftTravel = 1.5f, SoftDamping = 0.7f, SoftBump = 0.55f, SoftLanding = 0.5f;
 
         public void Crash() => Crash(CrashKind.Impact);
 
@@ -870,9 +875,9 @@ namespace Stunt
 
             // Колеса тримаються землі, а рама з вершником гойдається на підвісці.
             float y = transform.position.y;
-            rearOffset = Mathf.Clamp(groundRear - y, -0.06f, p.suspensionTravel);
+            rearOffset = Mathf.Clamp(groundRear - y, -0.06f, p.suspensionTravel * SoftTravel);
             float frontOffset = rearOffset; // нахил дороги вже враховано кутом рами
-            if (Pitch < 0f) frontOffset = Mathf.Clamp(groundFront - y, -0.06f, p.suspensionTravel);
+            if (Pitch < 0f) frontOffset = Mathf.Clamp(groundFront - y, -0.06f, p.suspensionTravel * SoftTravel);
             if (Pitch > 0.01f || ShowcasePitch > 0f) frontOffset = -0.06f;  // переднє в повітрі — вилка розтиснута
             if (Pitch < -0.01f) rearOffset = -0.06f;  // заднє в повітрі
             if (rearWheel != null) rearWheel.localPosition = rearWheelRest + Vector3.up * (rearOffset / modelScale);
@@ -888,7 +893,7 @@ namespace Stunt
             }
             float slide = Mathf.Clamp(Slip * 4f, -15f, 15f);
             float targetRoll = -(Lean + wobble) + slide + terrainRoll;
-            roll = Mathf.Lerp(roll, targetRoll, 1f - Mathf.Exp(-12f * dt));
+            roll = Mathf.Lerp(roll, targetRoll, 1f - Mathf.Exp(-9f * dt));
             if (rollPivot != null) rollPivot.localRotation = Quaternion.Euler(0f, 0f, roll);
 
             float spin = Speed / Mathf.Max(0.05f, p.wheelRadius) * Mathf.Rad2Deg * dt;
