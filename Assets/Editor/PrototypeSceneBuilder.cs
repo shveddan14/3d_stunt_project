@@ -18,7 +18,7 @@ namespace Stunt.EditorTools
         const string MaterialsDir = "Assets/Materials";
         const string VehiclesDir = "Assets/Vehicles";
         static Material asphalt, lineWhite, lineYellow, curb, grass, metal, bikeBody, bikeDark, tire, jacket, pants, helmet,
-            pitBody, scooterBody, cone, scooterDualBody, pit190Body, bikeMiniBody, bikeVoltBody;
+            pitBody, scooterBody, cone, scooterDualBody, pit190Body, bikeMiniBody, bikeVoltBody, forkBlack;
 
         [MenuItem("Stunt/Build Parking Prototype")]
         public static void Build()
@@ -175,7 +175,8 @@ namespace Stunt.EditorTools
             scooterDualBody = Mat("ScooterBody_Dual", new Color(0.95f, 0.72f, 0.1f), 0.6f);
             pit190Body = Mat("PitBikeBody_190", new Color(0.97f, 0.5f, 0.05f), 0.7f);
             bikeMiniBody = Mat("BikeBody_Mini", new Color(0.12f, 0.42f, 0.92f), 0.6f);
-            bikeVoltBody = Mat("BikeBody_Volt", new Color(0.12f, 0.12f, 0.13f), 0.55f, 0.2f);
+            bikeVoltBody = Mat("BikeBody_Volt", new Color(0.05f, 0.05f, 0.055f), 0.6f, 0.2f);
+            forkBlack = Mat("ForkBlack", new Color(0.04f, 0.04f, 0.045f), 0.85f, 0.4f);
             cone = Mat("Cone", new Color(1f, 0.38f, 0.05f), 0.4f);
             EnsureRealMaterials();
         }
@@ -474,14 +475,14 @@ namespace Stunt.EditorTools
                 new VehicleSlot { profile = pr[1], visual = BuildMotoModel("PitBikeModel", pitchPivot, pr[1], pitBody,
                     new MotoStyle { petrol = true, fork = chrome, frame = bikeDark, caliper = bikeDark, tallFender = false }) },
                 new VehicleSlot { profile = pr[2], visual = BuildMotoModel("ElectroBikeModel", pitchPivot, pr[2], bikeBody,
-                    new MotoStyle { fork = forkGold, frame = bikeBody, caliper = forkGold }) },
+                    new MotoStyle { fork = forkBlack, frame = bikeBody, caliper = bikeDark, stealth = true }) },
                 new VehicleSlot { profile = pr[3], visual = BuildScooterModel("ScooterDualModel", pitchPivot, pr[3], scooterDualBody, true) },
                 new VehicleSlot { profile = pr[4], visual = BuildMotoModel("PitBike190Model", pitchPivot, pr[4], pit190Body,
                     new MotoStyle { petrol = true, fork = forkGold, frame = frameMetal, caliper = rimAccent }) },
                 new VehicleSlot { profile = pr[5], visual = BuildMotoModel("ElectroBikeMiniModel", pitchPivot, pr[5], bikeMiniBody,
                     new MotoStyle { fork = chrome, frame = bikeMiniBody, caliper = bikeDark }) },
                 new VehicleSlot { profile = pr[6], visual = BuildMotoModel("ElectroBikeVoltModel", pitchPivot, pr[6], bikeVoltBody,
-                    new MotoStyle { fork = forkGold, frame = frameMetal, caliper = rimAccent }) },
+                    new MotoStyle { fork = forkBlack, frame = bikeVoltBody, caliper = bikeDark, stealth = true }) },
             };
             bike.startVehicle = 2;
             bike.profile = electro;

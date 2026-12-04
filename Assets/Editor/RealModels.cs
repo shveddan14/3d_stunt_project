@@ -271,8 +271,10 @@ namespace Stunt.EditorTools
 
         /// <summary>Мотоколесо: шина з крупними шашками у два ряди, чорний обід з кольоровою смужкою, спиці, маточина,
         /// гальмівний диск з супортом.</summary>
-        static Transform MotoWheel(string name, Transform parent, Vector3 axle, float R, Material caliper, bool front, int spokes = 32)
+        static Transform MotoWheel(string name, Transform parent, Vector3 axle, float R, Material caliper, bool front, int spokes = 32, bool stealth = false)
         {
+            Material accent = stealth ? null : rimAccent, spokeM = stealth ? bikeDark : chrome, hubM = stealth ? bikeDark : engineMat,
+                discM = stealth ? engineMat : chrome;
             var w = Part(name, parent, axle);
             var kit = new MeshKit();
             float tireMinor = R * 0.17f;
@@ -291,14 +293,14 @@ namespace Stunt.EditorTools
             }
             float rimR = R - tireMinor * 2f + 0.005f;
             kit.Add(Geo.Torus(Vector3.zero, rimR, 0.013f, 40, 6, 1.7f), bikeDark);
-            kit.Add(Geo.Torus(Vector3.zero, rimR - 0.012f, 0.004f, 40, 4, 1.2f), rimAccent);
-            kit.Add(Geo.Cylinder(new Vector3(-0.07f, 0f, 0f), new Vector3(0.07f, 0f, 0f), 0.038f, 16), engineMat);
+            if (accent != null) kit.Add(Geo.Torus(Vector3.zero, rimR - 0.012f, 0.004f, 40, 4, 1.2f), accent);
+            kit.Add(Geo.Cylinder(new Vector3(-0.07f, 0f, 0f), new Vector3(0.07f, 0f, 0f), 0.038f, 16), hubM);
             for (int k = 0; k < spokes; k++)
             {
                 float a = k / (float)spokes * Mathf.PI * 2f, side = k % 2 == 0 ? -1f : 1f;
                 Vector3 d = new Vector3(0f, Mathf.Cos(a), Mathf.Sin(a));
                 Vector3 d2 = new Vector3(0f, Mathf.Cos(a + 0.4f * side), Mathf.Sin(a + 0.4f * side));
-                kit.Add(Geo.Cylinder(new Vector3(side * 0.05f, 0f, 0f) + d2 * 0.033f, d * (rimR - 0.01f) + Vector3.right * side * 0.006f, 0.0025f, 4), chrome);
+                kit.Add(Geo.Cylinder(new Vector3(side * 0.05f, 0f, 0f) + d2 * 0.033f, d * (rimR - 0.01f) + Vector3.right * side * 0.006f, 0.0025f, 4), spokeM);
             }
             // Хвилястий гальмівний диск і супорт.
             var disc = new List<Vector2>();
@@ -307,7 +309,7 @@ namespace Stunt.EditorTools
                 float a = i / 48f * Mathf.PI * 2f, rr = R * (0.34f + (i % 2 == 0 ? 0.012f : -0.012f));
                 disc.Add(new Vector2(Mathf.Cos(a) * rr, Mathf.Sin(a) * rr));
             }
-            kit.Add(Geo.Extrude(disc, 0.0025f, 0.001f, null, -0.075f), chrome);
+            kit.Add(Geo.Extrude(disc, 0.0025f, 0.001f, null, -0.075f), discM);
             kit.Add(Geo.Extrude(Geo.RoundRect(-0.03f, -0.045f, 0.03f, 0.045f, 0.012f), 0.016f, 0.006f), Matrix4x4.TRS(
                 new Vector3(-0.075f, 0f, 0f) + (front ? new Vector3(0f, R * 0.2f, -R * 0.28f) : new Vector3(0f, R * 0.25f, R * 0.25f)),
                 Quaternion.identity, Vector3.one), caliper);
@@ -344,6 +346,7 @@ namespace Stunt.EditorTools
             public Material frame;       // рама й маятник (на електробайку — під колір пластику)
             public Material caliper;     // гальмівні супорти
             public bool tallFender = true;
+            public bool stealth;         // усе чорне: обода без смужки, чорні спиці, маточини, вилка, пружина
         }
 
         /// <summary>
@@ -363,8 +366,8 @@ namespace Stunt.EditorTools
             bool petrol = style.petrol;
             var frameM = style.frame ?? frameMetal;
 
-            var rearWheel = MotoWheel("RearWheel", model, new Vector3(0f, R, -half), R, bikeDark, false);
-            var frontWheel = MotoWheel("FrontWheel", model, new Vector3(0f, R, half), R, style.caliper ?? forkGold, true);
+            var rearWheel = MotoWheel("RearWheel", model, new Vector3(0f, R, -half), R, bikeDark, false, 32, style.stealth);
+            var frontWheel = MotoWheel("FrontWheel", model, new Vector3(0f, R, half), R, style.caliper ?? forkGold, true, 32, style.stealth);
 
             var kit = new MeshKit();
             Vector3 headTop = new Vector3(0f, 1.06f, 0.27f), headBot = new Vector3(0f, 0.88f, 0.33f);
@@ -433,8 +436,8 @@ namespace Stunt.EditorTools
                 }
                 // Мотор зі сріблястою кришкою, ремінь до задньої зірки.
                 kit.Add(Geo.Cylinder(new Vector3(-0.09f, 0.5f, -0.02f), new Vector3(0.09f, 0.5f, -0.02f), 0.115f, 24), batteryMat);
-                kit.Add(Geo.Cylinder(new Vector3(0.09f, 0.5f, -0.02f), new Vector3(0.105f, 0.5f, -0.02f), 0.09f, 22), engineMat);
-                kit.Add(Geo.Cylinder(new Vector3(0.1f, R, -half), new Vector3(0.112f, R, -half), 0.1f, 24), engineMat);
+                kit.Add(Geo.Cylinder(new Vector3(0.09f, 0.5f, -0.02f), new Vector3(0.105f, 0.5f, -0.02f), 0.09f, 22), style.stealth ? bikeDark : engineMat);
+                kit.Add(Geo.Cylinder(new Vector3(0.1f, R, -half), new Vector3(0.112f, R, -half), 0.1f, 24), style.stealth ? bikeDark : engineMat);
                 kit.Add(Geo.Tube(new[] { new Vector3(0.108f, 0.58f, -0.02f), new Vector3(0.108f, 0.45f, -half) }, new[] { 0.008f, 0.008f }, 6), bikeDark);
                 kit.Add(Geo.Tube(new[] { new Vector3(0.108f, 0.42f, -0.02f), new Vector3(0.108f, 0.25f, -half) }, new[] { 0.008f, 0.008f }, 6), bikeDark);
                 // Кришка зверху (між кермом і сидінням).
@@ -497,7 +500,7 @@ namespace Stunt.EditorTools
             Vector3 shA = new Vector3(0f, 0.6f, -0.3f), shB = new Vector3(0f, 0.9f, -0.12f);
             kit.Add(Geo.Cylinder(shA, shB, 0.015f, 10), chrome);
             kit.Add(Geo.Cylinder(Vector3.Lerp(shA, shB, 0.78f), shB, 0.026f, 12), bikeDark);
-            kit.Add(Geo.Spring(Vector3.Lerp(shA, shB, 0.12f), Vector3.Lerp(shA, shB, 0.75f), 0.032f, 0.006f), springMat);
+            kit.Add(Geo.Spring(Vector3.Lerp(shA, shB, 0.12f), Vector3.Lerp(shA, shB, 0.75f), 0.032f, 0.006f), style.stealth ? bikeDark : springMat);
 
             kit.Attach(Part("Body", model, Vector3.zero), name + "_Body");
 

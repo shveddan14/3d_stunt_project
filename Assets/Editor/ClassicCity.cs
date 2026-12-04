@@ -85,7 +85,7 @@ namespace Stunt.EditorTools
             var pivot = new GameObject("BikePivot").transform;
             pivot.position = new Vector3(4.5f, profile.wheelRadius, 4f);
             pivot.rotation = Quaternion.Euler(0f, 60f, 0f);
-            BuildMotoModel("ElectroBikeModel", pivot, profile, bikeBody, new MotoStyle { fork = forkGold, frame = bikeBody, caliper = forkGold });
+            BuildMotoModel("ElectroBikeModel", pivot, profile, bikeBody, new MotoStyle { fork = forkBlack, frame = bikeBody, caliper = bikeDark, stealth = true });
             var cam = Camera.main;
             cam.transform.SetPositionAndRotation(new Vector3(0f, 1.6f, -2.5f), Quaternion.Euler(8f, 0f, 0f));
             cam.fieldOfView = 55f;
