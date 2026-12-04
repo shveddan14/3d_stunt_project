@@ -114,20 +114,9 @@ namespace Stunt
 
         void OnDestroy()
         {
-            // Повертаємо спільні матеріали як були (у редакторі це файли проєкту).
-            foreach (var (m, smooth, color) in wetMats)
-            {
-                if (m == null) continue;
-                m.SetFloat(SmoothId, smooth);
-                m.SetColor(BaseColorId, color);
-            }
-            foreach (var (m, emission, keyword) in glowMats)
-            {
-                if (m == null) continue;
-                m.SetColor(EmissionId, emission);
-                if (!keyword) m.DisableKeyword("_EMISSION");
-            }
-            if (lampGlow != null) lampGlow.SetColor(EmissionId, lampGlowBase);
+            // Міняли лише копії матеріалів — файли проєкту не чіпаємо.
+            foreach (var copy in copies.Values)
+                if (copy != null) Destroy(copy);
             if (Instance == this) Instance = null;
         }
 
@@ -366,22 +355,47 @@ namespace Stunt
         static readonly HashSet<string> WetNames = new HashSet<string> { "Asphalt", "Sidewalk", "Curb", "RoadMark", "LineWhite", "LineYellow", "Concrete", "concrete_pavement" };
         static readonly HashSet<string> GlowNames = new HashSet<string> { "CarHeadlight", "CarTaillight", "HeadlightLens", "street_lamp_02_bulb" };
 
+        readonly Dictionary<Material, Material> copies = new Dictionary<Material, Material>();
+
+        /// <summary>
+        /// Матеріали дороги (мокнуть), фар і ламп (світяться) замінюємо на копії й далі міняємо лише їх:
+        /// у редакторі спільні матеріали — це файли проєкту, і зміни в грі лишились би в них.
+        /// </summary>
         void CollectMaterials()
         {
-            if (lampGlow != null) lampGlowBase = lampGlow.GetColor(EmissionId);
-            var seen = new HashSet<Material>();
             foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (r is ParticleSystemRenderer) continue;
-                foreach (var m in r.sharedMaterials)
+                var mats = r.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
                 {
-                    if (m == null || !seen.Add(m)) continue;
+                    var m = mats[i];
+                    if (m == null) continue;
+                    if (copies.TryGetValue(m, out var known))
+                    {
+                        mats[i] = known;
+                        changed = true;
+                        continue;
+                    }
                     string n = m.name;
-                    if ((WetNames.Contains(n) || n.Contains("asphalt") || n.Contains("Asphalt")) && m.HasProperty(SmoothId) && m.HasProperty(BaseColorId))
-                        wetMats.Add((m, m.GetFloat(SmoothId), m.GetColor(BaseColorId)));
-                    else if (GlowNames.Contains(n) && m.HasProperty(EmissionId))
-                        glowMats.Add((m, m.GetColor(EmissionId), m.IsKeywordEnabled("_EMISSION")));
+                    bool wet = (WetNames.Contains(n) || n.Contains("asphalt") || n.Contains("Asphalt")) && m.HasProperty(SmoothId) && m.HasProperty(BaseColorId);
+                    bool glow = GlowNames.Contains(n) && m.HasProperty(EmissionId);
+                    bool lamp = m == lampGlow;
+                    if (!wet && !glow && !lamp) continue;
+                    var copy = new Material(m) { name = n + " (день-ніч)" };
+                    copies[m] = copy;
+                    if (wet) wetMats.Add((copy, m.GetFloat(SmoothId), m.GetColor(BaseColorId)));
+                    else if (glow) glowMats.Add((copy, m.GetColor(EmissionId), m.IsKeywordEnabled("_EMISSION")));
+                    mats[i] = copy;
+                    changed = true;
                 }
+                if (changed) r.sharedMaterials = mats;
+            }
+            if (lampGlow != null)
+            {
+                lampGlowBase = lampGlow.GetColor(EmissionId);
+                lampGlow = copies.TryGetValue(lampGlow, out var lg) ? lg : new Material(lampGlow);
             }
         }
 
@@ -396,7 +410,9 @@ namespace Stunt
                 if (m == null) continue;
                 // Мокре — темніше й блищить (у текстурованих матеріалів гладкість — множник карти).
                 m.SetFloat(SmoothId, Mathf.Lerp(smooth, smooth >= 0.85f ? 1f : 0.88f, Wet));
-                m.SetColor(BaseColorId, color * Mathf.Lerp(1f, 0.55f, Wet));
+                Color c = color * Mathf.Lerp(1f, 0.55f, Wet);
+                c.a = color.a;
+                m.SetColor(BaseColorId, c);
             }
         }
 
