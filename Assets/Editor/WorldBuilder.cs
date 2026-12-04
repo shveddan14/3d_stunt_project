@@ -77,7 +77,61 @@ namespace Stunt.EditorTools
 
             var roads = new GameObject("Highways").transform;
             foreach (var h in highways) BuildCurvyHighway(roads, h);
+            BuildHighwayTraffic(null); // окремо від «Highways»: їх оптимізатор зливає в одну сітку
             return cities;
+        }
+
+        /// <summary>Машини на трасах: по обидва боки, в обох смугах, з проміжками 110–190 м.</summary>
+        static void BuildHighwayTraffic(Transform parent)
+        {
+            var root = new GameObject("HighwayTraffic");
+            root.transform.SetParent(parent, false);
+            var traffic = root.AddComponent<HighwayTraffic>();
+            var rng = new System.Random(5150);
+            var roadList = new List<HighwayTraffic.Road>();
+            var cars = new List<HighwayCar>();
+            for (int r = 0; r < highways.Count; r++)
+            {
+                var h = highways[r];
+                roadList.Add(new HighwayTraffic.Road { points = h.pts.ToArray() });
+                float L = h.Length;
+                foreach (int dir in new[] { 1, -1 })
+                for (int slot = 0; slot < 2; slot++)
+                {
+                    float s = 20f + (float)rng.NextDouble() * 80f;
+                    while (s < L - 40f)
+                    {
+                        var go = new GameObject("HighwayCar");
+                        go.transform.SetParent(root.transform, false);
+                        var paint = carPaints[rng.Next(carPaints.Length)];
+                        var wheels = BuildCarModel(go.transform, rng.NextDouble() < 0.3, paint, out float carLength, out float wr);
+                        var box = go.AddComponent<BoxCollider>();
+                        box.size = new Vector3(1.8f, 1.3f, carLength);
+                        box.center = new Vector3(0f, 0.92f, 0f);
+                        var rb = go.AddComponent<Rigidbody>();
+                        rb.isKinematic = true;
+                        rb.mass = 1400f;
+                        var car = go.AddComponent<HighwayCar>();
+                        car.road = r;
+                        car.dir = dir;
+                        car.slot = slot;
+                        car.s = s;
+                        // Ліва смуга швидша: 95–115 км/год, права 75–95.
+                        car.cruise = (slot == 0 ? 26.5f : 21f) + (float)rng.NextDouble() * 5.5f;
+                        car.length = carLength;
+                        car.wheels = wheels;
+                        car.wheelRadius = wr;
+                        SceneOptimizer.CombineDynamic(go.transform, t => t.name == "Wheel");
+                        var lod = go.AddComponent<LODGroup>();
+                        lod.SetLODs(new[] { new LOD(0.01f, go.GetComponentsInChildren<Renderer>()) });
+                        cars.Add(car);
+                        s += 110f + (float)rng.NextDouble() * 80f;
+                    }
+                }
+            }
+            traffic.roads = roadList.ToArray();
+            traffic.cars = cars.ToArray();
+            Debug.Log($"[Stunt] Машин на трасах: {cars.Count}");
         }
 
         static bool NearTrail(float[,] mask, int x, int z, int res, int r)
