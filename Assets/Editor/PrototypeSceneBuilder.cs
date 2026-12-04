@@ -64,6 +64,7 @@ namespace Stunt.EditorTools
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
+            nightLampPoints.Clear();
             SetupRenderQuality();
             SetupSkyAndSun();
             BuildParkingLot();
@@ -83,6 +84,7 @@ namespace Stunt.EditorTools
             BuildWorldMap(cities, worldSpawns);
             var cam = SetupCamera(bike);
             BuildWalker(bike, cam);
+            BuildDayNight(bike);
             BuildHud(bike);
             var menu = new GameObject("MainMenu").AddComponent<MainMenu>();
             menu.bike = bike;
@@ -351,6 +353,9 @@ namespace Stunt.EditorTools
                     pole.isStatic = true;
                     Cube("LampHead", pole.transform.parent, new Vector3(x, 6.05f, z - Mathf.Sign(z) * 0.6f),
                         new Vector3(0.35f, 0.15f, 1.4f), metal, false);
+                    Cube("LampBulb", pole.transform.parent, new Vector3(x, 5.97f, z - Mathf.Sign(z) * 0.9f),
+                        new Vector3(0.28f, 0.03f, 0.6f), LampGlow(), false);
+                    nightLampPoints.Add(new Vector3(x, 5.9f, z - Mathf.Sign(z) * 0.9f));
                 }
             }
         }

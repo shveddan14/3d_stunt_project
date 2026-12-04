@@ -393,11 +393,21 @@ namespace Stunt.EditorTools
                 h.transform.localPosition = new Vector3(0f, 4.6f, 0.02f);
                 h.transform.localRotation = Quaternion.identity;
                 h.transform.localScale = Vector3.one * 1.25f;
+                // Де лампа — для нічного світла.
+                var rs = h.GetComponentsInChildren<Renderer>();
+                if (rs.Length > 0)
+                {
+                    var b = rs[0].bounds;
+                    foreach (var r in rs) b.Encapsulate(r.bounds);
+                    // Плафон має свою лампу (street_lamp_02_bulb) — вона й світиться; тут лише точка для світла.
+                    nightLampPoints.Add(new Vector3(b.center.x, b.min.y, b.center.z));
+                }
             }
             else
             {
                 Cube("Arm", go.transform, new Vector3(0f, 6.1f, 0.6f), new Vector3(0.12f, 0.12f, 1.3f), metal, false);
-                Cube("Lamp", go.transform, new Vector3(0f, 6.0f, 1.2f), new Vector3(0.35f, 0.15f, 0.6f), lineWhite, false);
+                Cube("Lamp", go.transform, new Vector3(0f, 6.0f, 1.2f), new Vector3(0.35f, 0.15f, 0.6f), LampGlow(), false);
+                nightLampPoints.Add(go.transform.TransformPoint(new Vector3(0f, 5.9f, 1.2f)));
             }
         }
 

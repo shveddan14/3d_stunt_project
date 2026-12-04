@@ -220,7 +220,8 @@ namespace Stunt.EditorTools
                 var rot = Quaternion.LookRotation(h.tan[i]);
                 lamps.Add(cyl, Matrix4x4.TRS(p + Vector3.up * 4.5f, Quaternion.identity, new Vector3(0.18f, 4.5f, 0.18f)), poleMat);
                 lamps.Add(cube, Matrix4x4.TRS(p + Vector3.up * 8.9f - sd * s * 1.4f, rot, new Vector3(0.15f, 0.12f, 2.8f)), poleMat);
-                lamps.Add(cube, Matrix4x4.TRS(p + Vector3.up * 8.8f - sd * s * 2.7f, rot, new Vector3(0.35f, 0.15f, 0.7f)), lineWhite);
+                lamps.Add(cube, Matrix4x4.TRS(p + Vector3.up * 8.8f - sd * s * 2.7f, rot, new Vector3(0.35f, 0.15f, 0.7f)), LampGlow());
+                nightLampPoints.Add(p + Vector3.up * 8.7f - sd * s * 2.7f);
                 var colGo = new GameObject("LampCollider");
                 colGo.transform.SetParent(root, false);
                 colGo.transform.position = p + Vector3.up * 4.5f;

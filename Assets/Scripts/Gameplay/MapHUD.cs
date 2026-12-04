@@ -131,6 +131,16 @@ namespace Stunt
             UiKit.PillFill(nr, UiKit.Red);
             GUI.Label(nr, "Пн", north);
             GUI.Label(new Rect(r.x, r.yMax + 8 * s, r.width, 22 * s), "M — карта", hint);
+            var dn = DayNight.Instance;
+            if (dn != null)
+            {
+                int h = Mathf.FloorToInt(dn.Hour), m = Mathf.FloorToInt((dn.Hour - h) * 60f);
+                string clock = $"{h:00}:{m:00} · {dn.WeatherName}";
+                float cw = UiKit.PillWidth(clock, hint, s);
+                var cr = new Rect(r.center.x - cw * 0.5f, r.y - 46 * s, cw, 30 * s);
+                UiKit.PillFill(cr, new Color(0.03f, 0.03f, 0.04f, 0.7f));
+                GUI.Label(cr, clock, hint);
+            }
         }
 
         /// <summary>Вектор у світі → координати міні-мапи (x — праворуч, y — вгору), коли «вперед» = вгору.</summary>

@@ -664,7 +664,7 @@ namespace Stunt
             if (!flat) gripFactor *= p.oneWheelGrip;                      // вілі / стопі — одне колесо
             if (rearDown && input.RearBrake > 0.7f && Speed > 3f) gripFactor *= p.lockedRearGrip; // заблоковане колесо
             if (!Grounded && !InStoppie) gripFactor *= 0.2f;
-            float grip = p.tireGrip * surfaceGrip * gripFactor * G;
+            float grip = p.tireGrip * surfaceGrip * gripFactor * DayNight.Grip * G;
             Slip = Mathf.MoveTowards(Slip, 0f, grip * dt);
 
             // Занадто сильний занос на швидкості — байк лягає на бік.

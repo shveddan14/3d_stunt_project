@@ -463,7 +463,10 @@ namespace Stunt
                 if (UiKit.Pill(new Rect(qx, y, qw, 50 * s), GameSettings.QualityNames[qi], pillText, GameSettings.Quality == qi)) GameSettings.Quality = qi;
                 qx += qw + 14 * s;
             }
-            y += 80 * s;
+            y += 72 * s;
+
+            PillRow(x, ref y, s, "Час доби", GameSettings.TimeNames, GameSettings.TimeMode, i => GameSettings.TimeMode = i);
+            PillRow(x, ref y, s, "Погода", GameSettings.WeatherNames, GameSettings.WeatherMode, i => GameSettings.WeatherMode = i);
 
             GUI.Label(new Rect(x + 4 * s, y, 500 * s, 36 * s), "Підказки керування в грі", header);
             y += 46 * s;
@@ -475,6 +478,20 @@ namespace Stunt
 
             if (Event.current.type == EventType.MouseUp) GameSettings.Save();
             BackHint(x, y, s, "Esc — назад");
+        }
+
+        void PillRow(float x, ref float y, float s, string title, string[] names, int current, System.Action<int> set)
+        {
+            GUI.Label(new Rect(x + 4 * s, y, 500 * s, 36 * s), title, header);
+            y += 44 * s;
+            float px = x;
+            for (int i = 0; i < names.Length; i++)
+            {
+                float w = UiKit.PillWidth(names[i], pillText, s);
+                if (UiKit.Pill(new Rect(px, y, w, 50 * s), names[i], pillText, current == i)) set(i);
+                px += w + 14 * s;
+            }
+            y += 72 * s;
         }
 
         int dragging;
