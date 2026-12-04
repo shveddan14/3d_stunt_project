@@ -88,6 +88,13 @@ namespace Stunt
         /// <summary>Оберти двигуна 0..1 (для транспорту зі зчепленням).</summary>
         public float Rpm01 { get; private set; }
         public bool ClutchIn { get; private set; }
+        /// <summary>Байк стоїть без вершника (гравець зліз і ходить пішки).</summary>
+        public bool Parked { get; private set; }
+        /// <summary>Вершник не на байку: ходить пішки (після падіння чи зліз).</summary>
+        public bool RiderAway { get; private set; }
+        /// <summary>Центр корпусу байка у світі (і коли лежить після падіння).</summary>
+        public Vector3 BikeCenter => body != null ? body.bounds.center : transform.position + Vector3.up * 0.5f;
+        public Rigidbody Body => rb;
 
         /// <summary>Колесо повернулось на землю після вілі або стопі. Аргумент — швидкість падіння, град/с.</summary>
         public event Action<TrickSide, float> Landed;
@@ -268,6 +275,7 @@ namespace Stunt
         {
             if (vehicles == null || i < 0 || i >= vehicles.Length || i == CurrentVehicle) return;
             if (State == BikeState.Crashed) RecoverFromCrash(transform.position + Vector3.up * 0.3f, yaw);
+            ClearOnFoot();
             ReattachRider();
             ResetRideState();
             if (burnoutSmoke != null) burnoutSmoke.Clear();
@@ -282,6 +290,7 @@ namespace Stunt
         public void Respawn()
         {
             RecoverFromCrash(spawnPosition, spawnYaw);
+            ClearOnFoot();
             ReattachRider();
             ResetRideState();
             yaw = spawnYaw;
@@ -325,6 +334,77 @@ namespace Stunt
             ResetPivots();
         }
 
+        // ============================================================ Пішки
+
+        /// <summary>Повертає байку звичайний стан «з вершником».</summary>
+        void ClearOnFoot()
+        {
+            if (Parked)
+            {
+                rb.isKinematic = false;
+                Parked = false;
+            }
+            RiderAway = false;
+            if (rider != null) rider.gameObject.SetActive(true);
+        }
+
+        /// <summary>Зупинити байк і залишити стояти (вершник зліз).</summary>
+        public void Park()
+        {
+            if (State != BikeState.Riding) return;
+            Speed = 0f;
+            Slip = 0f;
+            Pitch = 0f;
+            PitchVelocity = 0f;
+            Lean = 0f;
+            InBurnout = false;
+            rb.linearVelocity = Vector3.zero;
+            rb.isKinematic = true;
+            Parked = true;
+        }
+
+        /// <summary>
+        /// Вершник іде з байка пішки. Після падіння — встає з того місця, де лежить регдол.
+        /// Повертає точку, де він стоїть.
+        /// </summary>
+        public Vector3 TakeRiderOff(bool fromCrash)
+        {
+            Vector3 at = transform.position;
+            if (fromCrash && ragdoll != null && ragdoll.Active && ragdoll.bodyRoot != null)
+            {
+                var torso = ragdoll.bodyRoot.Find("Torso");
+                if (torso != null) at = torso.position;
+            }
+            ReattachRider();
+            if (rider != null) rider.gameObject.SetActive(false);
+            RiderAway = true;
+            return at;
+        }
+
+        /// <summary>Сісти на байк: якщо лежить — підняти його на колеса там, де лежить.</summary>
+        public void Mount(float fallbackHeading)
+        {
+            if (State == BikeState.Crashed)
+            {
+                Vector3 f = transform.forward;
+                f.y = 0f;
+                float heading = f.magnitude > 0.3f ? Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg : fallbackHeading;
+                Vector3 c = BikeCenter;
+                Vector3 pos = new Vector3(c.x, c.y - 0.4f, c.z);
+                if (CastGround(c + Vector3.up * 1.5f, out float h, out _)) pos.y = h + 0.05f;
+                RecoverFromCrash(pos, heading);
+                ResetRideState();
+                rb.linearVelocity = Vector3.zero;
+                hasGroundSample = false;
+            }
+            ClearOnFoot();
+            ReattachRider();
+            Gear = 1;
+            input.ConsumePop();
+            input.ConsumeStand();
+            Respawned?.Invoke();
+        }
+
         public void SetSpawn(Vector3 position, float yawDegrees)
         {
             spawnPosition = position;
@@ -337,6 +417,7 @@ namespace Stunt
         {
             if (input.ConsumeRespawn()) Respawn();
             int select = input.ConsumeVehicleSelect();
+            if (RiderAway) select = -1;
             if (select >= 0)
             {
                 if (Progress.VehicleUnlocked(select)) SwitchVehicle(select);
@@ -346,7 +427,7 @@ namespace Stunt
                     if (hud != null) hud.ShowMessage($"{Progress.Vehicles[select].name} закритий — відкрий у меню (Esc)", false);
                 }
             }
-            if (State == BikeState.Riding && input.ConsumeStand() && !profile.alwaysStanding) Standing = !Standing;
+            if (State == BikeState.Riding && input.ConsumeStand() && !profile.alwaysStanding && !RiderAway) Standing = !Standing;
             if (State == BikeState.Riding) UpdateVisuals(Time.deltaTime);
             else UpdateCrashVisuals(Time.deltaTime);
         }
@@ -354,6 +435,7 @@ namespace Stunt
         void FixedUpdate()
         {
             if (State == BikeState.Crashed) return; // байк і вершник — звичайна фізика
+            if (Parked) return;                      // стоїть без вершника
 
             float dt = Time.fixedDeltaTime;
             SampleGround(dt);

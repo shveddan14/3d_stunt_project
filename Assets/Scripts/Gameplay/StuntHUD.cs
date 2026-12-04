@@ -279,6 +279,12 @@ namespace Stunt
 
         void DrawMessage(float s)
         {
+            var foot = OnFoot.Instance;
+            if (foot != null && foot.Active)
+            {
+                DrawFootHint(s, foot);
+                return;
+            }
             bool crashed = bike.State == BikeState.Crashed;
             if (crashed)
             {
@@ -287,7 +293,7 @@ namespace Stunt
                 var st = new GUIStyle(msgBig) { fontSize = Mathf.RoundToInt(64 * s) };
                 st.normal.textColor = new Color(Red.r, Red.g, Red.b, pulse);
                 UiKit.Shadowed(new Rect(0, Screen.height * 0.3f, Screen.width, 80 * s), "ПЕРЕКИНУВСЯ!", st, s);
-                string hint = "R — респавн";
+                string hint = foot != null && foot.CanGetUp ? "F — встати      R — респавн" : "R — респавн";
                 float hw = UiKit.PillWidth(hint, msgSmall, s) + 10 * s;
                 var hr = new Rect((Screen.width - hw) * 0.5f, Screen.height * 0.3f + 90 * s, hw, 42 * s);
                 UiKit.PillFill(hr, Color.white);
@@ -320,12 +326,27 @@ namespace Stunt
             }
         }
 
+        /// <summary>Пішки: як дійти до байка і сісти.</summary>
+        void DrawFootHint(float s, OnFoot foot)
+        {
+            bool near = foot.NearBike;
+            string hint = near
+                ? (bike.State == BikeState.Crashed ? "F — підняти байк і сісти" : "F — сісти на байк")
+                : $"Пішки · до байка {Vector3.Distance(foot.transform.position, bike.BikeCenter):0} м";
+            float hw = UiKit.PillWidth(hint, msgSmall, s) + 10 * s;
+            var hr = new Rect((Screen.width - hw) * 0.5f, Screen.height * 0.3f + 90 * s, hw, 42 * s);
+            UiKit.PillFill(hr, near ? Color.white : new Color(0f, 0f, 0f, 0.6f));
+            GUI.Label(hr, hint, new GUIStyle(msgSmall) { normal = { textColor = near ? new Color(0.08f, 0.08f, 0.09f) : Color.white } });
+            if (!near)
+                UiKit.Shadowed(new Rect(0, hr.yMax + 10 * s, Screen.width, 30 * s), "W S — іти   A D — поворот   Shift — бігти   Space — стрибок", msgSmall, s);
+        }
+
         // ------------------------------------------------------------ Підказки
 
         static readonly string[,] Chips =
         {
             { "Ctrl", "ривок" }, { "W", "газ" }, { "S", "заднє гальмо" }, { "Space", "стопі" }, { "A D", "поворот" },
-            { "E", "підніжки" }, { "R", "респавн" }, { "M", "карта" }, { "Esc", "меню" }, { "H", "сховати" },
+            { "E", "підніжки" }, { "F", "злізти" }, { "R", "респавн" }, { "M", "карта" }, { "Esc", "меню" }, { "H", "сховати" },
         };
 
         void DrawControls(float s)

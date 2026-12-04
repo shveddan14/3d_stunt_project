@@ -6,6 +6,9 @@ namespace Stunt
     public class FollowCamera : MonoBehaviour
     {
         public WheelieBike bike;
+        [Tooltip("Коли гравець ходить пішки — камера слідкує за ним (задає OnFoot).")]
+        public OnFoot walker;
+        public Vector3 walkerOffset = new Vector3(0.5f, 1.9f, -4.2f);
         public Vector3 offset = new Vector3(1.4f, 1.9f, -5.2f);
         public Vector3 wheelieExtraOffset = new Vector3(0.8f, 0.4f, -1.6f);
         public float lookHeight = 1.0f;
@@ -42,10 +45,10 @@ namespace Stunt
             float dt = Time.deltaTime;
 
             // Курс, а не поворот тіла: під час падіння байк кувиркається, а камера — ні.
-            float targetYaw = bike.Heading;
+            float targetYaw = OnFootNow ? walker.Yaw : bike.Heading;
             yaw = Mathf.LerpAngle(yaw, targetYaw, 1f - Mathf.Exp(-yawSharpness * dt));
 
-            float target = bike.InWheelie ? Mathf.Clamp01(bike.Pitch / bike.profile.balancePoint) : 0f;
+            float target = !OnFootNow && bike.InWheelie ? Mathf.Clamp01(bike.Pitch / bike.profile.balancePoint) : 0f;
             wheelieBlend = Mathf.Lerp(wheelieBlend, target, 1f - Mathf.Exp(-2.5f * dt));
 
             Vector3 desired = DesiredPosition();
@@ -62,15 +65,22 @@ namespace Stunt
             }
         }
 
+        bool OnFootNow => walker != null && walker.Active;
+
         Vector3 DesiredPosition()
         {
+            if (OnFootNow) return walker.transform.position + Quaternion.Euler(0f, yaw, 0f) * walkerOffset;
             Vector3 o = offset + wheelieExtraOffset * wheelieBlend;
             return bike.transform.position + Quaternion.Euler(0f, yaw, 0f) * o;
         }
 
-        Vector3 LookPoint() =>
-            bike.transform.position + Vector3.up * (lookHeight + 0.4f * wheelieBlend)
-                                    + Quaternion.Euler(0f, bike.Heading, 0f) * Vector3.forward * 1.5f;
+        Vector3 LookPoint()
+        {
+            if (OnFootNow)
+                return walker.transform.position + Vector3.up * 1.4f + Quaternion.Euler(0f, walker.Yaw, 0f) * Vector3.forward * 1.5f;
+            return bike.transform.position + Vector3.up * (lookHeight + 0.4f * wheelieBlend)
+                                           + Quaternion.Euler(0f, bike.Heading, 0f) * Vector3.forward * 1.5f;
+        }
 
         public void Snap()
         {

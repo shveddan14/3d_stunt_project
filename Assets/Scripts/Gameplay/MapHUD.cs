@@ -43,6 +43,9 @@ namespace Stunt
             }
         }
 
+        Vector3 PlayerPos => OnFoot.Instance != null && OnFoot.Instance.Active ? OnFoot.Instance.transform.position : bike.transform.position;
+        float PlayerHeading => OnFoot.Instance != null && OnFoot.Instance.Active ? OnFoot.Instance.Yaw : bike.Heading;
+
         void BuildStyles(float s)
         {
             lastScale = s;
@@ -78,8 +81,8 @@ namespace Stunt
 
             float ppm = size * 0.5f / minimapRadius;              // пікселів на метр
             float texW = map.MetersPerUV_X * ppm, texH = map.MetersPerUV_Y * ppm;
-            Vector2 uv = map.ToUV(bike.transform.position);
-            float heading = bike.Heading;
+            Vector2 uv = map.ToUV(PlayerPos);
+            float heading = PlayerHeading;
 
             // Карту малюємо в окрему текстуру з поворотом — так вона не вилазить за рамку.
             int rtSize = Mathf.RoundToInt(size);
@@ -109,7 +112,7 @@ namespace Stunt
             foreach (var p in NetRider.All)
             {
                 if (p == null || p.IsOwner) continue;
-                Vector2 rel = Rel(p.HeadPosition - bike.transform.position, heading) * ppm;
+                Vector2 rel = Rel(p.HeadPosition - PlayerPos, heading) * ppm;
                 if (rel.magnitude > size * 0.48f) rel = rel.normalized * size * 0.48f;
                 GUI.color = UiKit.Gold;
                 GUI.DrawTexture(new Rect(c.x + rel.x - 6 * s, c.y - rel.y - 6 * s, 12 * s, 12 * s), dot);
@@ -184,9 +187,9 @@ namespace Stunt
             }
 
             // Ти — стрілка за напрямком руху.
-            Vector2 me = ToScreen(bike.transform.position);
+            Vector2 me = ToScreen(PlayerPos);
             var old = GUI.matrix;
-            GUIUtility.RotateAroundPivot(bike.Heading, me);
+            GUIUtility.RotateAroundPivot(PlayerHeading, me);
             GUI.color = UiKit.Red;
             GUI.DrawTexture(new Rect(me.x - 12 * s, me.y - 14 * s, 24 * s, 28 * s), arrow);
             GUI.color = Color.white;
