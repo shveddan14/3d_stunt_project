@@ -35,7 +35,7 @@ namespace Stunt.EditorTools
             lawn.isStatic = true;
             Tile(lawn, 5f);
 
-            var center = BuildCity(new CityConfig { name = "City", origin = new Vector3(-144f, 0f, 100f), connectorFromParking = true });
+            var center = BuildCity(new CityConfig { name = "City", origin = new Vector3(-144f, 0f, 100f), connectorFromParking = true, pedsPerBlock = 6 });
             var east = BuildCity(new CityConfig
             {
                 name = "City_East", origin = new Vector3(1056f, 0f, 100f), seed = 7301,
@@ -49,7 +49,7 @@ namespace Stunt.EditorTools
             var west = BuildCity(new CityConfig
             {
                 name = "City_West", origin = new Vector3(-1308f, 0f, 172f), nx = 4, nz = 4, seed = 4423,
-                tallCenter = 18f, tallEdge = 8f, brickShare = 0.4f, parkChance = 0.35f, cars = 20, pedsPerBlock = 3,
+                tallCenter = 18f, tallEdge = 8f, brickShare = 0.4f, parkChance = 0.35f, cars = 20, pedsPerBlock = 3, trolley = false,
             });
             cities.AddRange(new[] { center, east, north, west });
 

@@ -112,9 +112,35 @@ namespace Stunt.EditorTools
                 var city = marker.transform;
                 var blocks = city.Find("Blocks");
                 if (blocks != null)
-                    foreach (Transform b in blocks) SceneOptimizer.CombineStatic(b, city.name + "_Block");
+                    foreach (Transform b in blocks)
+                    {
+                        // Будинки: деталі й коробки зливаються окремо, між ними — перемикання за відстанню (LOD).
+                        var buildings = b.Find("Buildings");
+                        if (buildings != null)
+                        {
+                            var detail = buildings.Find("Detail");
+                            var simple = buildings.Find("Simple");
+                            SceneOptimizer.CombineStatic(detail, city.name + "_Detail");
+                            SceneOptimizer.CombineStatic(simple, city.name + "_Shell");
+                            foreach (var r in detail.GetComponentsInChildren<MeshRenderer>())
+                                if (NoShadowMaterial(r.sharedMaterial)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                            var lod = buildings.gameObject.AddComponent<LODGroup>();
+                            lod.SetLODs(new[]
+                            {
+                                new LOD(0.3f, detail.GetComponentsInChildren<Renderer>()),
+                                new LOD(0.006f, simple.GetComponentsInChildren<Renderer>()),
+                            });
+                            lod.RecalculateBounds();
+                        }
+                        SceneOptimizer.CombineStatic(b, city.name + "_Block",
+                            skip: r => buildings != null && r.transform.IsChildOf(buildings));
+                        foreach (var r in b.GetComponentsInChildren<MeshRenderer>())
+                            if (NoShadowMaterial(r.sharedMaterial)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
                 SceneOptimizer.CombineStatic(city, city.name,
                     skip: r => r.name == "Lens" || (blocks != null && r.transform.IsChildOf(blocks)));
+                foreach (var r in city.GetComponentsInChildren<MeshRenderer>())
+                    if (NoShadowMaterial(r.sharedMaterial)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             var highways = GameObject.Find("Highways");
             if (highways != null)

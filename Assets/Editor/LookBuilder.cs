@@ -139,9 +139,9 @@ namespace Stunt.EditorTools
             tone.mode.Override(TonemappingMode.ACES);
 
             var bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(1.05f);
-            bloom.intensity.Override(0.35f);
-            bloom.scatter.Override(0.65f);
+            bloom.threshold.Override(0.95f);
+            bloom.intensity.Override(0.55f);
+            bloom.scatter.Override(0.7f);
 
             var color = profile.Add<ColorAdjustments>(true);
             color.postExposure.Override(0.35f);

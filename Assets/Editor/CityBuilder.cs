@@ -30,6 +30,7 @@ namespace Stunt.EditorTools
             public int cars = 36;
             public int pedsPerBlock = 4;
             public bool connectorFromParking;
+            public bool trolley = true;                        // тролейбусні дроти над вулицями
         }
 
         static CityConfig curCity = new CityConfig();
@@ -96,13 +97,17 @@ namespace Stunt.EditorTools
 
             var rng = new System.Random(cfg.seed);
 
-            // --- Квартали ---
+            // --- Квартали: у центрі — готель-вежа, ближче до краю — площа з дзвіницею ---
+            int hi = (sys.nx - 2) / 2, hj = (sys.nz - 2) / 2;
+            int ci = Mathf.Max(0, hi - 1), cj = Mathf.Min(sys.nz - 2, hj + 1);
             for (int i = 0; i < sys.nx - 1; i++)
             for (int j = 0; j < sys.nz - 1; j++)
             {
                 Vector3 c = (sys.Node(i, j) + sys.Node(i + 1, j + 1)) * 0.5f;
                 float size = S - W;
-                BuildBlock(blocks, c, size, rng, Vector3.Distance(c, center) / (extent * 0.5f));
+                var landmark = i == hi && j == hj && cfg.tallCenter > 30f ? Landmark.Hotel
+                    : i == ci && j == cj && (i != hi || j != hj) ? Landmark.Church : Landmark.None;
+                BuildBlock(blocks, c, size, rng, Vector3.Distance(c, center) / (extent * 0.5f), landmark);
             }
 
             // --- Розмітка: пунктир по осі і зебри перед перехрестями ---
@@ -161,6 +166,8 @@ namespace Stunt.EditorTools
                 foreach (var off in new[] { new Vector3(h, 0, 0), new Vector3(-h, 0, 0), new Vector3(0, 0, h), new Vector3(0, 0, -h) })
                     BuildStreetLamp(lamps, c + off, -off.normalized);
             }
+
+            if (cfg.trolley) BuildTrolleyWires(root, sys);
 
             // --- Машини ---
             EnsureCarMeshes();
@@ -280,7 +287,7 @@ namespace Stunt.EditorTools
 
         // ------------------------------------------------------------ Квартал
 
-        static void BuildBlock(Transform parent, Vector3 c, float size, System.Random rng, float edge01)
+        static void BuildBlock(Transform parent, Vector3 c, float size, System.Random rng, float edge01, Landmark landmark)
         {
             var block = new GameObject("Block").transform;
             block.SetParent(parent, false);
@@ -290,33 +297,15 @@ namespace Stunt.EditorTools
             var slab = StaticCube("Sidewalk", block, new Vector3(0f, 0.075f, 0f), new Vector3(size, 0.15f, size), sidewalk, true);
             Tile(slab, 2.5f);
 
-            // 2 × 2 ділянки; одна з кількох — сквер.
-            float inner = size - 8f;
-            float lot = inner * 0.5f - 1f;
-            for (int a = 0; a < 2; a++)
-            for (int b = 0; b < 2; b++)
+            // Квартал-сквер (2 × 2 газони з деревами) або суцільна забудова старого міста.
+            if (landmark == Landmark.None && rng.NextDouble() < curCity.parkChance)
             {
-                Vector3 lc = new Vector3((a - 0.5f) * (lot + 2f), 0f, (b - 0.5f) * (lot + 2f));
-                if (rng.NextDouble() < curCity.parkChance)
-                {
-                    BuildPark(block, lc, lot, rng);
-                    continue;
-                }
-                float fx = lot * (0.75f + 0.25f * (float)rng.NextDouble());
-                float fz = lot * (0.75f + 0.25f * (float)rng.NextDouble());
-                // У центрі вищі будинки, на околиці — нижчі.
-                float tall = Mathf.Lerp(curCity.tallCenter, curCity.tallEdge, Mathf.Clamp01(edge01));
-                float h = Mathf.Max(7f, tall * (0.45f + 0.75f * (float)rng.NextDouble()));
-                // Фасади 0,2,4 — цегла, 1,3,5 — штукатурка; частка цегли — своя в кожного міста.
-                int fi = rng.Next(3) * 2 + (rng.NextDouble() < curCity.brickShare ? 0 : 1);
-                var mat = facades[Mathf.Min(fi, facades.Length - 1)];
-                var bld = StaticCube("Building", block, lc + new Vector3(0f, 0.15f + h * 0.5f, 0f), new Vector3(fx, h, fz), mat, true);
-                bld.AddComponent<BuildingFacade>();
-                StaticCube("Roof", block, lc + new Vector3(0f, 0.15f + h + 0.2f, 0f), new Vector3(fx + 0.6f, 0.4f, fz + 0.6f), roofMat);
-                if (rng.NextDouble() < 0.5)
-                    StaticCube("RoofBox", block, lc + new Vector3(fx * 0.2f, 0.15f + h + 1.2f, -fz * 0.15f),
-                        new Vector3(fx * 0.3f, 1.6f, fz * 0.25f), roofMat);
+                float lot = (size - 8f) * 0.5f - 1f;
+                for (int a = 0; a < 2; a++)
+                for (int b = 0; b < 2; b++)
+                    BuildPark(block, new Vector3((a - 0.5f) * (lot + 2f), 0f, (b - 0.5f) * (lot + 2f)), lot, rng);
             }
+            else BuildClassicBlock(block, size, rng, edge01, landmark);
 
             // Вулична дрібнота (Poly Haven): гідрант, лавки, електрощиток.
             float e = size * 0.5f;

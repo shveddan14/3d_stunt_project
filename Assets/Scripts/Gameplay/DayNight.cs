@@ -41,15 +41,15 @@ namespace Stunt
         public float Wet { get; private set; }
         /// <summary>Множник зчеплення шин (мокра дорога — гірше).</summary>
         public static float Grip => Instance == null ? 1f : 1f - 0.18f * Instance.Wet;
-        public string WeatherName => Rain > 0.3f ? "Дощ" : Overcast > 0.5f ? "Хмарно" : "Ясно";
+        public string WeatherName => Rain > 0.3f ? "Дощ" : wetFloor > 0f ? "Після дощу" : Overcast > 0.5f ? "Хмарно" : "Ясно";
 
-        float overcastTarget, rainTarget, nextWeatherChange;
+        float overcastTarget, rainTarget, nextWeatherChange, wetFloor;
         float sunAzimuth, maxElevation = 55f, baseSunIntensity = 2.1f;
         Color baseSunColor;
         Color daySky, dayEquator, dayGround, dayFog;
         float dayFogDensity, dayReflection;
         float lightning, nextThunder = 20f;
-        float lampsOn, lightsTimer;
+        float lampsOn, windowsOn, lightsTimer;
 
         readonly List<Light> lampLights = new List<Light>();
         Light headlight;
@@ -58,10 +58,18 @@ namespace Stunt
         float thunderDelay = -1f;
 
         // Мокрі матеріали: оригінальні гладкість і колір.
-        readonly List<(Material m, float smooth, Color color)> wetMats = new List<(Material, float, Color)>();
+        readonly List<(Material m, float smooth, Color color, bool glossMap)> wetMats = new List<(Material, float, Color, bool)>();
+        const string GlossMapKw = "_METALLICSPECGLOSSMAP";
+        static readonly int MetallicId = Shader.PropertyToID("_Metallic");
         // Фари машин / байка: оригінальна емісія.
         readonly List<(Material m, Color emission, bool keyword)> glowMats = new List<(Material, Color, bool)>();
         Color lampGlowBase;
+        // Вікна, вітрини, вивіски: повна (нічна) емісія і яка її частка світиться вдень.
+        readonly List<(Material m, Color night, float dayFrac)> eveningMats = new List<(Material, Color, float)>();
+        Cubemap skyReflection;
+        Texture origReflection;
+        Color[] skyPixels;
+        float reflTimer;
 
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly int SmoothId = Shader.PropertyToID("_Smoothness");
@@ -108,7 +116,7 @@ namespace Stunt
             PickWeather(true);
             Overcast = overcastTarget;
             Rain = rainTarget;
-            Wet = Rain;
+            Wet = Mathf.Max(Rain, wetFloor);
             Apply(0f);
         }
 
@@ -117,6 +125,8 @@ namespace Stunt
             // Міняли лише копії матеріалів — файли проєкту не чіпаємо.
             foreach (var copy in copies.Values)
                 if (copy != null) Destroy(copy);
+            if (origReflection != null) RenderSettings.customReflectionTexture = origReflection;
+            if (skyReflection != null) Destroy(skyReflection);
             if (Instance == this) Instance = null;
         }
 
@@ -134,6 +144,7 @@ namespace Stunt
         void PickWeather(bool instant)
         {
             int mode = GameSettings.WeatherMode;
+            wetFloor = mode == 4 ? 1f : 0f; // «після дощу»: неба майже ясне, а дорога мокра
             if (mode == 0)
             {
                 float r = Random.value;
@@ -145,7 +156,7 @@ namespace Stunt
             }
             else
             {
-                overcastTarget = mode == 1 ? 0f : mode == 2 ? 0.8f : 1f;
+                overcastTarget = mode == 1 ? 0f : mode == 2 ? 0.8f : mode == 4 ? 0.3f : 1f;
                 rainTarget = mode == 3 ? 0.9f : 0f;
                 nextWeatherChange = float.MaxValue;
             }
@@ -178,7 +189,8 @@ namespace Stunt
             float wSpeed = wm == 0 ? 1f / 90f : 1f / 6f;
             Overcast = Mathf.MoveTowards(Overcast, overcastTarget, dt * wSpeed);
             Rain = Mathf.MoveTowards(Rain, Overcast > 0.85f ? rainTarget : 0f, dt * wSpeed * 1.5f);
-            Wet = Rain > Wet ? Mathf.MoveTowards(Wet, Rain, dt / 20f) : Mathf.MoveTowards(Wet, Rain, dt / 120f);
+            float wetTarget = Mathf.Max(Rain, wetFloor);
+            Wet = wetTarget > Wet ? Mathf.MoveTowards(Wet, wetTarget, dt / (wetFloor > 0f ? 4f : 20f)) : Mathf.MoveTowards(Wet, wetTarget, dt / 120f);
 
             Apply(dt);
         }
@@ -218,9 +230,10 @@ namespace Stunt
 
             // Розсіяне світло.
             Color nSky = new Color(0.25f, 0.29f, 0.43f), nEq = new Color(0.18f, 0.19f, 0.27f), nGr = new Color(0.06f, 0.06f, 0.07f);
-            Color gSky = new Color(0.45f, 0.42f, 0.55f), gEq = new Color(0.75f, 0.5f, 0.38f);
-            Color sky = Color.Lerp(Color.Lerp(nSky, daySky, day), gSky, golden * 0.5f);
-            Color eq = Color.Lerp(Color.Lerp(nEq, dayEquator, day), gEq, golden * 0.5f);
+            // На заході — тепле світло неба заливає вулиці в тіні (як на фото «золотої години»).
+            Color gSky = new Color(0.62f, 0.52f, 0.62f), gEq = new Color(1.05f, 0.66f, 0.42f);
+            Color sky = Color.Lerp(Color.Lerp(nSky, daySky, day), gSky, golden * 0.75f);
+            Color eq = Color.Lerp(Color.Lerp(nEq, dayEquator, day), gEq, golden * 0.75f);
             Color gr = Color.Lerp(nGr, dayGround, day);
             Color grey = new Color(0.5f, 0.52f, 0.56f) * Mathf.Lerp(0.25f, 1f, day);
             sky = Color.Lerp(sky, grey * 1.05f, oc * 0.7f);
@@ -240,13 +253,13 @@ namespace Stunt
             if (skyMaterial != null)
             {
                 skyMaterial.SetFloat("_HdriWeight", Mathf.Clamp01((elev - 2f) / 14f));
-                skyMaterial.SetColor("_HdriTint", Color.Lerp(Color.white, new Color(1f, 0.82f, 0.65f), golden));
+                skyMaterial.SetColor("_HdriTint", Color.Lerp(Color.white, new Color(1.15f, 0.72f, 0.45f), golden));
                 skyMaterial.SetFloat("_HdriExposure", Mathf.Lerp(1f, 0.6f, oc));
                 skyMaterial.SetFloat("_Overcast", oc);
                 Color zen = Color.Lerp(new Color(0.008f, 0.012f, 0.03f), new Color(0.22f, 0.42f, 0.78f), day);
                 Color hor = Color.Lerp(new Color(0.03f, 0.04f, 0.07f), new Color(0.7f, 0.8f, 0.92f), day);
-                zen = Color.Lerp(zen, new Color(0.18f, 0.22f, 0.42f), golden * 0.6f);
-                hor = Color.Lerp(hor, new Color(1f, 0.55f, 0.3f), golden);
+                zen = Color.Lerp(zen, new Color(0.3f, 0.32f, 0.45f), golden * 0.6f);
+                hor = Color.Lerp(hor, new Color(1.25f, 0.62f, 0.28f), golden);
                 skyMaterial.SetColor("_ZenithColor", zen + new Color(flash, flash, flash));
                 skyMaterial.SetColor("_HorizonColor", hor);
                 skyMaterial.SetColor("_GroundColor", hor * 0.4f);
@@ -254,6 +267,13 @@ namespace Stunt
                 skyMaterial.SetColor("_SunColor", Color.Lerp(new Color(1f, 0.45f, 0.2f), new Color(1f, 0.95f, 0.85f), Mathf.Clamp01(elev / 20f)));
                 skyMaterial.SetColor("_GlowColor", new Color(1f, 0.45f, 0.18f) * 0.9f);
                 skyMaterial.SetFloat("_Stars", night);
+                reflTimer -= dt;
+                if (reflTimer <= 0f)
+                {
+                    reflTimer = 1f;
+                    Color glowC = new Color(1f, 0.5f, 0.22f) * golden * (1f - oc * 0.7f);
+                    UpdateSkyReflection(zen * (1f - oc * 0.3f), hor, hor * 0.4f, toSun, glowC, elev > 16f && oc < 0.9f);
+                }
             }
 
             // Ліхтарі й фари: уночі, в сутінках і в дощ.
@@ -266,6 +286,10 @@ namespace Stunt
                 m.EnableKeyword("_EMISSION");
                 m.SetColor(EmissionId, Color.Lerp(emission, baseC * 8f, lampsOn));
             }
+            // Вікна й вивіски вмикаються раніше за ліхтарі — уже на заході сонця.
+            windowsOn = Mathf.Clamp01(Mathf.Max(1f - (elev - 2f) / 12f, oc * 0.5f, Rain * 0.6f));
+            foreach (var (m, nightC, dayFrac) in eveningMats)
+                if (m != null) m.SetColor(EmissionId, nightC * Mathf.Lerp(dayFrac, 1f, windowsOn));
             if (headlight != null)
             {
                 bool riding = bike != null && bike.State == BikeState.Riding && !bike.RiderAway;
@@ -355,6 +379,60 @@ namespace Stunt
         static readonly HashSet<string> WetNames = new HashSet<string> { "Asphalt", "Sidewalk", "Curb", "RoadMark", "LineWhite", "LineYellow", "Concrete", "concrete_pavement" };
         static readonly HashSet<string> GlowNames = new HashSet<string> { "CarHeadlight", "CarTaillight", "HeadlightLens", "street_lamp_02_bulb" };
 
+        /// <summary>Частка світла вдень для вікон/вітрин/вивісок; −1 — не з цієї групи.</summary>
+        static float EveningDayFraction(string n) =>
+            n.StartsWith("WindowLit") || n.StartsWith("TowerGlassLit") ? 0f :
+            n.StartsWith("ShopWindow") ? 0.3f :
+            n.StartsWith("Sign") ? 0.45f : -1f;
+
+        // ------------------------------------------------------------ Відблиски неба
+
+        /// <summary>
+        /// Відблиски (мокрий асфальт, скло, машини) беруться з кубічної карти неба. Фото-панорама — денна,
+        /// тож на заході й уночі дорога відбивала б блакитне небо. Тут раз на секунду малюємо маленьку карту
+        /// в кольорах поточного неба (горизонт, зеніт, сяйво сонця) і підставляємо її замість панорами.
+        /// </summary>
+        void UpdateSkyReflection(Color zen, Color hor, Color ground, Vector3 toSun, Color glow, bool useHdri)
+        {
+            if (origReflection == null) origReflection = RenderSettings.customReflectionTexture;
+            if (useHdri && origReflection != null)
+            {
+                if (RenderSettings.customReflectionTexture != origReflection) RenderSettings.customReflectionTexture = origReflection;
+                return;
+            }
+            const int n = 32;
+            if (skyReflection == null)
+            {
+                skyReflection = new Cubemap(n, TextureFormat.RGBAHalf, true) { name = "SkyReflection (день-ніч)" };
+                skyPixels = new Color[n * n];
+            }
+            for (int f = 0; f < 6; f++)
+            {
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f;
+                    Vector3 d = f switch
+                    {
+                        0 => new Vector3(1f, -v, -u),
+                        1 => new Vector3(-1f, -v, u),
+                        2 => new Vector3(u, 1f, v),
+                        3 => new Vector3(u, -1f, -v),
+                        4 => new Vector3(u, -v, 1f),
+                        _ => new Vector3(-u, -v, -1f),
+                    };
+                    d.Normalize();
+                    Color c = d.y >= 0f ? Color.Lerp(hor, zen, Mathf.Sqrt(d.y)) : Color.Lerp(hor * 0.55f, ground, Mathf.Sqrt(-d.y));
+                    float s = Mathf.Max(0f, Vector3.Dot(d, toSun));
+                    c += glow * (Mathf.Pow(s, 6f) * 1.2f + Mathf.Pow(s, 64f) * 4f) * Mathf.Clamp01(1f - Mathf.Abs(d.y) * 1.5f);
+                    skyPixels[y * n + x] = c;
+                }
+                skyReflection.SetPixels(skyPixels, (CubemapFace)f);
+            }
+            skyReflection.Apply(true);
+            if (RenderSettings.customReflectionTexture != skyReflection) RenderSettings.customReflectionTexture = skyReflection;
+        }
+
         readonly Dictionary<Material, Material> copies = new Dictionary<Material, Material>();
 
         /// <summary>
@@ -382,11 +460,18 @@ namespace Stunt
                     bool wet = (WetNames.Contains(n) || n.Contains("asphalt") || n.Contains("Asphalt")) && m.HasProperty(SmoothId) && m.HasProperty(BaseColorId);
                     bool glow = GlowNames.Contains(n) && m.HasProperty(EmissionId);
                     bool lamp = m == lampGlow;
-                    if (!wet && !glow && !lamp) continue;
+                    float dayFrac = EveningDayFraction(n);
+                    bool evening = dayFrac >= 0f && m.HasProperty(EmissionId);
+                    if (!wet && !glow && !lamp && !evening) continue;
                     var copy = new Material(m) { name = n + " (день-ніч)" };
                     copies[m] = copy;
-                    if (wet) wetMats.Add((copy, m.GetFloat(SmoothId), m.GetColor(BaseColorId)));
+                    if (wet) wetMats.Add((copy, m.GetFloat(SmoothId), m.GetColor(BaseColorId), copy.IsKeywordEnabled(GlossMapKw)));
                     else if (glow) glowMats.Add((copy, m.GetColor(EmissionId), m.IsKeywordEnabled("_EMISSION")));
+                    else if (evening)
+                    {
+                        copy.EnableKeyword("_EMISSION");
+                        eveningMats.Add((copy, m.GetColor(EmissionId), dayFrac));
+                    }
                     mats[i] = copy;
                     changed = true;
                 }
@@ -405,11 +490,19 @@ namespace Stunt
         {
             if (Mathf.Abs(Wet - appliedWet) < 0.01f) return;
             appliedWet = Wet;
-            foreach (var (m, smooth, color) in wetMats)
+            foreach (var (m, smooth, color, glossMap) in wetMats)
             {
                 if (m == null) continue;
-                // Мокре — темніше й блищить (у текстурованих матеріалів гладкість — множник карти).
-                m.SetFloat(SmoothId, Mathf.Lerp(smooth, smooth >= 0.85f ? 1f : 0.88f, Wet));
+                // Мокре — темніше й блищить. Шорстка карта текстурованих матеріалів (асфальт, плитка) не дала б
+                // блиску, тож коли мокро — вода «вкриває» її: рівна гладкість по всій поверхні.
+                if (glossMap)
+                {
+                    bool cover = Wet > 0.3f;
+                    if (cover) { m.DisableKeyword(GlossMapKw); m.SetFloat(MetallicId, 0f); }
+                    else m.EnableKeyword(GlossMapKw);
+                    m.SetFloat(SmoothId, cover ? Mathf.Lerp(0.5f, 0.93f, Mathf.InverseLerp(0.3f, 1f, Wet)) : smooth);
+                }
+                else m.SetFloat(SmoothId, Mathf.Lerp(smooth, smooth >= 0.85f ? 1f : 0.88f, Wet));
                 Color c = color * Mathf.Lerp(1f, 0.55f, Wet);
                 c.a = color.a;
                 m.SetColor(BaseColorId, c);

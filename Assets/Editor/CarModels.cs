@@ -61,6 +61,7 @@ namespace Stunt.EditorTools
         };
 
         static Mesh carBodySedan, carBodyHatch, carGlassSedan, carGlassHatch, rimMesh;
+        static readonly System.Random plateRng = new System.Random(3107);
 
         static void EnsureCarMeshes()
         {
@@ -357,6 +358,19 @@ namespace Stunt.EditorTools
             Cube("Bumper_R", car, new Vector3(0f, 0.4f, rear - 0.05f), new Vector3(c.width * 0.92f, 0.12f, 0.08f), carDark, false);
             Cube("Plate_F", car, new Vector3(0f, 0.46f, front + 0.12f), new Vector3(0.52f, 0.11f, 0.02f), lineWhite, false);
             Cube("Plate_R", car, new Vector3(0f, 0.62f, rear - 0.06f), new Vector3(0.52f, 0.11f, 0.02f), lineWhite, false);
+            // Світлова смуга через усю корму між задніми ліхтарями.
+            Cube("Taillight", car, new Vector3(0f, 0.9f, rear + 0.035f), new Vector3(c.width * 0.62f, 0.035f, 0.06f), taillight, false);
+            // Номер (однаковий спереду й ззаду): «AT 1234 KB».
+            EnsureClassicAssets();
+            string plate = RandomPlate(plateRng);
+            var pg = new Geom();
+            AddText(pg, plateTextMat, plate, car.TransformPoint(new Vector3(0f, 0.62f, rear - 0.071f)) - car.position, car.right, -car.forward, 0.065f, 0.46f);
+            AddText(pg, plateTextMat, plate, car.TransformPoint(new Vector3(0f, 0.46f, front + 0.131f)) - car.position, -car.right, car.forward, 0.065f, 0.46f);
+            var plateGo = new GameObject("PlateText");
+            plateGo.transform.SetParent(car, false);
+            plateGo.transform.rotation = Quaternion.identity;
+            plateGo.transform.position = car.position;
+            pg.Emit(plateGo.transform, "Plate", false);
             Cube("Underbody", car, new Vector3(0f, 0.3f, 0f), new Vector3(c.width * 0.9f, 0.12f, c.length * 0.9f), carDark, false);
 
             // Колеса: шина + диск з обох боків.

@@ -34,7 +34,7 @@ namespace Stunt
         }
 
         public static readonly string[] TimeNames = { "Цикл", "Ранок", "День", "Захід", "Ніч" };
-        public static readonly string[] WeatherNames = { "Змінна", "Ясно", "Хмарно", "Дощ" };
+        public static readonly string[] WeatherNames = { "Змінна", "Ясно", "Хмарно", "Дощ", "Після дощу" };
 
         /// <summary>Час доби: 0 — день іде сам (цикл), 1 — ранок, 2 — день, 3 — захід, 4 — ніч.</summary>
         public static int TimeMode
@@ -43,7 +43,7 @@ namespace Stunt
             set => PlayerPrefs.SetInt("stunt.time", Mathf.Clamp(value, 0, TimeNames.Length - 1));
         }
 
-        /// <summary>Погода: 0 — змінюється сама, 1 — ясно, 2 — хмарно, 3 — дощ.</summary>
+        /// <summary>Погода: 0 — змінюється сама, 1 — ясно, 2 — хмарно, 3 — дощ, 4 — після дощу (мокро, без дощу).</summary>
         public static int WeatherMode
         {
             get => Mathf.Clamp(PlayerPrefs.GetInt("stunt.weather", 0), 0, WeatherNames.Length - 1);
