@@ -455,10 +455,17 @@ namespace Stunt.EditorTools
             foreach (int s in new[] { -1, 1 })
                 kit.Add(Geo.Extrude(new List<Vector2> { new Vector2(-0.18f, 0.96f), new Vector2(-0.7f, 0.99f), new Vector2(-0.64f, 0.86f), new Vector2(-0.26f, 0.8f) },
                     0.007f, 0.005f, null, s * 0.104f), bodyMat);
-            kit.Add(Geo.Extrude(new List<Vector2> { new Vector2(-0.64f, 0.99f), new Vector2(-1.04f, 1.11f), new Vector2(-1.08f, 1.1f), new Vector2(-0.68f, 0.94f) }, 0.075f, 0.01f,
-                y => Mathf.Clamp01((y - 1.0f) * 6f) * 0.03f), bodyMat);
-            kit.Add(Geo.Extrude(Geo.RoundRect(-0.99f, 0.86f, -0.92f, 1.03f, 0.02f), 0.085f, 0.008f), bikeDark);
-            kit.Add(Geo.Ellipsoid(new Vector3(0f, 1.06f, -0.97f), new Vector3(0.035f, 0.012f, 0.02f), 8), taillight);
+            // Хвіст (заднє крило з номерною рамкою і ліхтарем) — окрема деталь на шарнірі: на високому вілі
+            // він чіркає по асфальту, відгинається й іскрить (TailScrape).
+            Vector3 hinge = new Vector3(0f, 0.965f, -0.66f);
+            var tailKit = new MeshKit();
+            var to = Geo.Offset(hinge);
+            tailKit.Add(Geo.Extrude(new List<Vector2> { new Vector2(-0.64f, 0.99f), new Vector2(-1.04f, 1.11f), new Vector2(-1.08f, 1.1f), new Vector2(-0.68f, 0.94f) }, 0.075f, 0.01f,
+                y => Mathf.Clamp01((y - 1.0f) * 6f) * 0.03f), to, bodyMat);
+            tailKit.Add(Geo.Extrude(Geo.RoundRect(-0.99f, 0.86f, -0.92f, 1.03f, 0.02f), 0.085f, 0.008f), to, bikeDark);
+            tailKit.Add(Geo.Ellipsoid(new Vector3(0f, 1.06f, -0.97f), new Vector3(0.035f, 0.012f, 0.02f), 8), to, taillight);
+            var tailGo = Part("Tail", model, hinge);
+            tailKit.Attach(tailGo, name + "_Tail");
 
             // Переднє крило: довге, мотокросове, тягнеться вперед.
             var fender = new List<Vector2>();
@@ -521,7 +528,103 @@ namespace Stunt.EditorTools
             visual.rider = rider;
             visual.riderBody = body;
             visual.burnoutSmoke = BuildSmoke(model, new Vector3(0f, 0.15f, -half - 0.15f));
+
+            var scrape = visual.gameObject.AddComponent<TailScrape>();
+            scrape.tail = tailGo.transform;
+            scrape.contactPoints = new[]
+            {
+                new Vector3(0f, 0.135f, -0.42f), new Vector3(0f, 0.145f, -0.38f), new Vector3(0f, -0.025f, -0.02f),
+                new Vector3(0f, -0.105f, -0.33f), new Vector3(0f, -0.105f, -0.26f), new Vector3(0f, 0.065f, -0.33f),
+            };
+            scrape.sparks = BuildSparks(model);
+            var lightGo = new GameObject("SparkLight");
+            lightGo.transform.SetParent(model, false);
+            var sl = lightGo.AddComponent<Light>();
+            sl.type = LightType.Point;
+            sl.color = new Color(1f, 0.6f, 0.25f);
+            sl.range = 3.5f;
+            sl.intensity = 0f;
+            sl.shadows = LightShadows.None;
+            sl.enabled = false;
+            scrape.sparkLight = sl;
             return visual;
+        }
+
+        /// <summary>Іскри з-під хвоста: яскраві розтягнуті «штрихи», що відскакують від асфальту й гаснуть.</summary>
+        static ParticleSystem BuildSparks(Transform parent)
+        {
+            var go = new GameObject("TailSparks");
+            go.transform.SetParent(parent, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.duration = 1f;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.5f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2.5f, 7.5f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.03f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.85f, 0.45f), new Color(1f, 0.5f, 0.12f));
+            main.gravityModifier = 1.2f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 600;
+            main.playOnAwake = true;
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 32f;
+            shape.radius = 0.03f;
+            // Відскакують від землі.
+            var col = ps.collision;
+            col.enabled = true;
+            col.type = ParticleSystemCollisionType.World;
+            col.mode = ParticleSystemCollisionMode.Collision3D;
+            col.dampen = 0.5f;
+            col.bounce = 0.35f;
+            col.lifetimeLoss = 0.25f;
+            col.quality = ParticleSystemCollisionQuality.Low;
+            var fade = ps.colorOverLifetime;
+            fade.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(new Color(1f, 0.95f, 0.75f), 0f), new GradientColorKey(new Color(1f, 0.55f, 0.15f), 0.5f), new GradientColorKey(new Color(0.8f, 0.2f, 0.05f), 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.6f), new GradientAlphaKey(0f, 1f) });
+            fade.color = grad;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Stretch;
+            r.velocityScale = 0.045f;
+            r.lengthScale = 1f;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.sharedMaterial = SparkMaterial();
+            ps.Play();
+            return ps;
+        }
+
+        /// <summary>Адитивний яскравий матеріал іскор (HDR — світиться в bloom).</summary>
+        static Material SparkMaterial()
+        {
+            string path = $"{MaterialsDir}/Sparks.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit");
+                m = new Material(shader);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            var tex = AssetDatabase.GetBuiltinExtraResource<Texture2D>("Default-Particle.psd");
+            if (tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
+            m.SetColor("_BaseColor", new Color(4f, 2.4f, 1f, 1f));
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 2f); // адитивне
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)BlendMode.One);
+            m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.EnableKeyword("_BLENDMODE_ADD");
+            m.renderQueue = (int)RenderQueue.Transparent;
+            EditorUtility.SetDirty(m);
+            return m;
         }
 
         /// <summary>Електросамокат: дека, складана кермова стійка, маленькі колеса; вершник стоїть.</summary>
