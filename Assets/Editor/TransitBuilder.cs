@@ -256,7 +256,7 @@ namespace Stunt.EditorTools
         /// у тролейбуса — дві штанги до контактних дротів.
         /// </summary>
         static Transform BuildBusModel(Transform root, bool trolley, string number, System.Random rng,
-            out Transform[] wheels, out GameObject[] seats, out Vector3[] doors, out float length)
+            out Transform[] wheels, out GameObject[] seats, out Vector3[] doors, out float length, bool passengers = true)
         {
             const float L = 11.6f, Wd = 2.5f, R = 0.5f;
             float hl = L * 0.5f, hw = Wd * 0.5f;
@@ -330,6 +330,7 @@ namespace Stunt.EditorTools
                     Cube("Seat", t, new Vector3(sx, seatTop - 0.06f, z), new Vector3(0.82f, 0.12f, 0.45f), busSeat, false);
                     Cube("SeatBack", t, new Vector3(sx, seatTop + 0.28f, z - 0.24f), new Vector3(0.82f, 0.6f, 0.08f), busSeat, false);
                     if (!overWheel) Cube("SeatLeg", t, new Vector3(sx, 0.62f, z), new Vector3(0.1f, 0.42f, 0.1f), stopFrame, false);
+                    if (passengers)
                     foreach (float px in new[] { -0.2f, 0.2f })
                     {
                         var p = BuildPersonFigure(t, "Passenger", rng, true, seatTop);
@@ -341,6 +342,7 @@ namespace Stunt.EditorTools
             for (float z = -3.2f; z <= 3.2f; z += 2.1f)
             {
                 Cube("Pole", t, new Vector3(0f, 1.6f, z), new Vector3(0.04f, 2.4f, 0.04f), chromeMat ?? carDark, false);
+                if (!passengers) continue;
                 var p = BuildPersonFigure(t, "Passenger", rng, false, 0f);
                 p.localPosition = new Vector3(0.18f, 0.43f, z + 0.25f);
                 p.localRotation = Quaternion.Euler(0f, rng.Next(2) == 0 ? 90f : -90f, 0f);
@@ -378,6 +380,115 @@ namespace Stunt.EditorTools
             else
                 Cube("Exhaust", t, new Vector3(-hw + 0.3f, 0.3f, -hl + 0.2f), new Vector3(0.1f, 0.1f, 0.3f), carDark, false);
             return t;
+        }
+
+        // ================================================================ Депо й тролейбус гравця
+
+        static Material depotWall, depotRoof, markerMat;
+
+        /// <summary>
+        /// Депо на кутовому кварталі (0, 0): двір з асфальтом, відкритий на північну вулицю, ангар на три
+        /// ворота з вивіскою, два тролейбуси (автобуси) на стоянці. Ліхтарів і будинків на цьому кварталі немає.
+        /// </summary>
+        static void BuildDepot(Transform parent, Vector3 c, float size, bool trolley, System.Random rng)
+        {
+            EnsureTransitMaterials();
+            depotWall = Mat("DepotWall", new Color(0.55f, 0.42f, 0.33f), 0.15f);
+            depotRoof = Mat("DepotRoof", new Color(0.32f, 0.34f, 0.36f), 0.3f, 0.4f);
+            var block = new GameObject("Block").transform;
+            block.SetParent(parent, false);
+            block.localPosition = c;
+            // Двір депо — суцільний асфальт на висоті тротуару (виїзд на північну вулицю).
+            var slab = StaticCube("DepotYard", block, new Vector3(0f, 0.075f, 0f), new Vector3(size, 0.15f, size), asphalt, true);
+            Tile(slab, 3.5f);
+            float e = size * 0.5f;
+
+            // Ангар: задня й бічні стіни, стовпи між воротами, перемичка над воротами, дах.
+            float x0 = -e + 6f, x1 = e - 6f, z0 = -e + 2f, z1 = -6f, H = 7.5f, wall = 0.4f;
+            float wx = x1 - x0, cz = (z0 + z1) * 0.5f, dz = z1 - z0;
+            StaticCube("DepotWall", block, new Vector3(0f, H * 0.5f, z0), new Vector3(wx, H, wall), depotWall, true);
+            StaticCube("DepotWall", block, new Vector3(x0, H * 0.5f, cz), new Vector3(wall, H, dz), depotWall, true);
+            StaticCube("DepotWall", block, new Vector3(x1, H * 0.5f, cz), new Vector3(wall, H, dz), depotWall, true);
+            for (int k = 0; k <= 3; k++)
+            {
+                float x = Mathf.Lerp(x0, x1, k / 3f);
+                StaticCube("DepotPillar", block, new Vector3(x, H * 0.5f, z1), new Vector3(0.8f, H, 0.8f), depotWall, true);
+            }
+            StaticCube("DepotLintel", block, new Vector3(0f, H - 1.0f, z1), new Vector3(wx, 2.0f, wall + 0.1f), depotWall, true);
+            StaticCube("DepotRoof", block, new Vector3(0f, H + 0.2f, cz), new Vector3(wx + 1.2f, 0.4f, dz + 1.2f), depotRoof, true);
+
+            // Вивіска над воротами.
+            StaticCube("DepotBoard", block, new Vector3(0f, H - 1.0f, z1 + 0.32f), new Vector3(wx * 0.62f, 1.3f, 0.08f), busRoof);
+            var g = new Geom();
+            AddText(g, signMats[1], trolley ? "ТРОЛЕЙБУСНЕ ДЕПО" : "АВТОБУСНЕ ДЕПО",
+                new Vector3(0f, H - 1.0f, z1 + 0.37f), Vector3.left, Vector3.forward, 0.75f, wx * 0.58f);
+            g.Emit(block, "DepotText", true);
+
+            // Низький паркан по боках двору.
+            foreach (float sx in new[] { -1f, 1f })
+                StaticCube("DepotFence", block, new Vector3(sx * (e - 1.2f), 0.95f, (z1 + e - 8f) * 0.5f), new Vector3(0.12f, 1.6f, e - 8f - z1), stopFrame, true);
+
+            // Тролейбуси (автобуси) на стоянці в ангарі.
+            for (int k = 0; k < 2; k++)
+            {
+                float bx = Mathf.Lerp(x0, x1, (k + 0.5f) / 3f);
+                var bgo = new GameObject(trolley ? "DepotTrolleybus" : "DepotBus");
+                bgo.transform.SetParent(block, false);
+                bgo.transform.localPosition = new Vector3(bx, 0.16f, cz + 0.5f);
+                BuildBusModel(bgo.transform, trolley, "", rng, out _, out _, out _, out _, passengers: false);
+                foreach (var tr in bgo.GetComponentsInChildren<Transform>()) tr.gameObject.isStatic = true;
+            }
+        }
+
+        /// <summary>Тролейбус гравця: стоїть у дворі депо, носом до виїзду.</summary>
+        static void BuildPlayerBus(Transform root, TrafficSystem sys, TransitRoute route, bool trolley, System.Random rng)
+        {
+            if (route == null) return;
+            Vector3 c = (sys.Node(0, 0) + sys.Node(1, 1)) * 0.5f;
+            Vector3 flat = c + new Vector3(3f, 0.16f, 14f);
+            var go = new GameObject(trolley ? "PlayerTrolleybus" : "PlayerBus");
+            go.transform.SetParent(root, false);
+            Vector3 pos = sys.Warped ? sys.Warp(flat) : flat;
+            Vector3 fwd = sys.Warped ? sys.WarpDir(flat, Vector3.forward) : Vector3.forward;
+            go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(new Vector3(fwd.x, 0f, fwd.z).normalized));
+            BuildBusModel(go.transform, trolley, route.number, rng, out var wheels, out var seats, out var doors, out float length);
+
+            var box = go.AddComponent<BoxCollider>();
+            box.size = new Vector3(2.5f, 2.55f, length);
+            box.center = new Vector3(0f, 1.78f, 0f);
+            var rb = go.AddComponent<Rigidbody>();
+            rb.mass = 12000f;
+            rb.isKinematic = true;
+            rb.useGravity = false;
+
+            var bus = go.AddComponent<PlayerBus>();
+            bus.routeNumber = route.number;
+            bus.trolley = trolley;
+            bus.stops = route.stops.ToArray();
+            bus.wheels = wheels;
+            bus.seats = seats;
+            bus.doors = doors;
+            bus.length = length;
+
+            SceneOptimizer.CombineDynamic(go.transform, t => t.name == "Wheel" || t.name == "Passenger");
+            for (int k = 0; k < seats.Length; k++) seats[k].SetActive(rng.NextDouble() < 0.3);
+
+            // Позначка наступної зупинки: світний зелений стовп (крутиться над місцем, де стати).
+            if (markerMat == null)
+            {
+                markerMat = GlassMat("StopMarker", new Color(0.2f, 1f, 0.35f, 0.35f));
+                markerMat.EnableKeyword("_EMISSION");
+                markerMat.SetColor("_EmissionColor", new Color(0.15f, 0.9f, 0.3f) * 1.5f);
+                markerMat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                EditorUtility.SetDirty(markerMat);
+            }
+            var marker = Primitive(PrimitiveType.Cylinder, "NextStopMarker", go.transform, Vector3.zero, new Vector3(3.2f, 4f, 3.2f), markerMat, false);
+            marker.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            var mk = new GameObject("NextStop");
+            mk.transform.SetParent(go.transform, false);
+            marker.transform.SetParent(mk.transform, false);
+            marker.transform.localPosition = new Vector3(0f, 4f, 0f);
+            bus.stopMarker = mk.transform;
         }
     }
 }

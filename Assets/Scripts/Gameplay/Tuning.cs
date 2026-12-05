@@ -138,6 +138,7 @@ namespace Stunt
             p.motorPitch *= pitch;
             p.revScale *= pitch;
             p.engineVolume = Mathf.Clamp01(p.engineVolume * volume);
+            StuntSkill.Apply(p);
             return p;
         }
 

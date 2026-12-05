@@ -95,7 +95,7 @@ namespace Stunt
         {
             var kb = Keyboard.current;
             var pad = Gamepad.current;
-            if (bike == null || MainMenu.IsOpen || MapHUD.BigOpen) return;
+            if (bike == null || MainMenu.IsOpen || MapHUD.BigOpen || PlayerBus.Driving != null) return;
             bool f = (kb != null && kb.fKey.wasPressedThisFrame) || (pad != null && pad.buttonEast.wasPressedThisFrame);
 
             if (!Active)
@@ -161,6 +161,20 @@ namespace Stunt
 
             Animate(dt, Mathf.Abs(moveSpeed), 0f);
         }
+
+        /// <summary>Сів за кермо тролейбуса: пішохода не видно, камера — за тролейбусом.</summary>
+        public void EnterVehicle()
+        {
+            Active = false;
+            busy = 0f;
+            mounting = false;
+            moveSpeed = 0f;
+            SetVisible(false);
+            if (followCam != null) followCam.walker = null;
+        }
+
+        /// <summary>Вийшов з тролейбуса: стоїть біля дверей водія.</summary>
+        public void ExitVehicle(Vector3 p, float facing) => Place(p, facing);
 
         /// <summary>Встати після падіння там, де лежить вершник.</summary>
         void GetUp()

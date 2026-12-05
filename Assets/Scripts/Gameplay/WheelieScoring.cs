@@ -81,6 +81,8 @@ namespace Stunt
         readonly HashSet<TrafficCar> passedCars = new HashSet<TrafficCar>();
         int weaveCount;
 
+        int MaxMult => StuntSkill.MaxMultiplier(maxMultiplier);
+
         public static string TrickName(Trick t) => t switch
         {
             Trick.Wheelie => "Вілі",
@@ -224,7 +226,7 @@ namespace Stunt
                     lastLinked = trick;
                     usedSinceLanding.Add(trick);
                     chain.Add(TrickName(trick));
-                    if (Multiplier < maxMultiplier) Multiplier++;
+                    if (Multiplier < MaxMult) Multiplier++;
                 }
 
                 // Швидкість теж додає: трюк на 60 км/год вартує більше, ніж на 10.
@@ -303,7 +305,7 @@ namespace Stunt
                 Multiplier = 1;
                 chain.Clear();
             }
-            else if (link && Multiplier < maxMultiplier) Multiplier++;
+            else if (link && Multiplier < MaxMult) Multiplier++;
             if (link || chain.Count == 0) chain.Add(TrickName(trick));
             ComboPoints += points;
             gap = 0f;
@@ -314,10 +316,16 @@ namespace Stunt
         {
             int gained = Mathf.RoundToInt(ComboPoints * Multiplier);
             TotalScore += gained;
-            Progress.AddCredits(gained);
+            // За трюки — досвід майстерності, а не гроші.
+            int levels = StuntSkill.AddXp(gained);
             string text = Multiplier > 1
-                ? $"Комбо ×{Multiplier}: +{gained}\n{ChainText}"
-                : $"{ChainText}: +{gained}";
+                ? $"Комбо ×{Multiplier}: +{gained} досвіду\n{ChainText}"
+                : $"{ChainText}: +{gained} досвіду";
+            if (levels > 0)
+            {
+                text += $"\nМАЙСТЕРНІСТЬ — РІВЕНЬ {StuntSkill.Level}!";
+                bike.RefreshTuning();
+            }
             if (gained > BestCombo)
             {
                 BestCombo = gained;

@@ -119,7 +119,9 @@ namespace Stunt.EditorTools
                 float size = S - W;
                 var landmark = i == hi && j == hj && cfg.tallCenter > 30f ? Landmark.Hotel
                     : i == ci && j == cj && (i != hi || j != hj) ? Landmark.Church : Landmark.None;
-                BuildBlock(blocks, c, size, rng, Vector3.Distance(c, center) / (extent * 0.5f), landmark);
+                if (i == 0 && j == 0 && sys.nx >= 4 && sys.nz >= 4)
+                    BuildDepot(blocks, c, size, cfg.trolley, new System.Random(cfg.seed * 13 + 5)); // депо: тут заробляють гроші
+                else BuildBlock(blocks, c, size, rng, Vector3.Distance(c, center) / (extent * 0.5f), landmark);
             }
 
             // --- Розмітка: пунктир по осі і зебри перед перехрестями ---
@@ -173,6 +175,7 @@ namespace Stunt.EditorTools
             for (int i = 0; i < sys.nx - 1; i++)
             for (int j = 0; j < sys.nz - 1; j++)
             {
+                if (i == 0 && j == 0 && sys.nx >= 4 && sys.nz >= 4) continue; // двір депо — без ліхтарів на виїзді
                 Vector3 c = (sys.Node(i, j) + sys.Node(i + 1, j + 1)) * 0.5f;
                 float h = (S - W) * 0.5f - 0.8f;
                 foreach (var off in new[] { new Vector3(h, 0, 0), new Vector3(-h, 0, 0), new Vector3(0, 0, h), new Vector3(0, 0, -h) })
@@ -203,6 +206,7 @@ namespace Stunt.EditorTools
                 placed++;
             }
             BuildTransitVehicles(carsRoot, sys, routes, cfg.trolley, transitRng);
+            if (routes.Count > 0) BuildPlayerBus(root, sys, routes[0], cfg.trolley, transitRng);
 
             // --- Пішоходи: по кілька на кожен квартал ---
             var pedRoot = new GameObject("Pedestrians").transform;

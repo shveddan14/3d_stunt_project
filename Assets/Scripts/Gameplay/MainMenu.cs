@@ -193,7 +193,7 @@ namespace Stunt
             {
                 if (!Progress.TryUnlock(place))
                 {
-                    Toast($"{place.name}: треба ще {place.price - Progress.Credits} балів", false);
+                    Toast($"{place.name}: треба ще {Progress.Money(place.price - Progress.Credits)}", false);
                     return;
                 }
                 Toast($"Відкрито: {place.name}!", true);
@@ -217,7 +217,7 @@ namespace Stunt
                 ownedVehicle = i;
                 Toast($"Відкрито: {v.name}!", true);
             }
-            else Toast($"Треба ще {v.price - Progress.Credits} балів", false);
+            else Toast($"Треба ще {Progress.Money(v.price - Progress.Credits)}", false);
         }
 
         void Toast(string text, bool good)
@@ -293,7 +293,7 @@ namespace Stunt
             y += 26 * s;
 
             // Бали — праворуч угорі.
-            string cr = $"Бали  {Progress.Credits}";
+            string cr = $"{Progress.Money(Progress.Credits)}   ·   майстерність {StuntSkill.Level}";
             float cw = UiKit.PillWidth(cr, credits, s) + 10 * s;
             var crRect = new Rect(Screen.width - cw - 60 * s, 60 * s, cw, 56 * s);
             UiKit.PillFill(crRect, UiKit.PillDark);
@@ -360,7 +360,7 @@ namespace Stunt
             {
                 var place = Progress.Places[i];
                 bool unlocked = Progress.IsUnlocked(place);
-                string label = unlocked ? place.name : $"{place.name} · {place.price}";
+                string label = unlocked ? place.name : $"{place.name} · {Progress.Money(place.price)}";
                 float w = UiKit.PillWidth(label, pillText, s);
                 if (px + w > x + 860 * s && px > x) { px = x; y += 60 * s; }
                 var r = new Rect(px, y, w, 50 * s);
@@ -396,7 +396,7 @@ namespace Stunt
             // Головна кнопка: їхати / відкрити / скільки бракує.
             bool unlocked = Progress.IsUnlocked(veh);
             int need = veh.price - Progress.Credits;
-            string action = unlocked ? "Їхати на ньому" : need <= 0 ? $"Відкрити за {veh.price}" : $"Закрито · треба ще {need}";
+            string action = unlocked ? "Їхати на ньому" : need <= 0 ? $"Відкрити за {Progress.Money(veh.price)}" : $"Закрито · треба ще {Progress.Money(need)}";
             var hs = new GUIStyle(header) { alignment = TextAnchor.MiddleCenter };
             var ar = new Rect(x, y, UiKit.PillWidth(action, hs, s) + 30 * s, 64 * s);
             bool hover = ar.Contains(Event.current.mousePosition);
@@ -463,7 +463,7 @@ namespace Stunt
                     var part = g.parts[i];
                     bool owned = Tuning.Owned(part, g, v);
                     int pr = Tuning.Price(part, v);
-                    string label = owned ? part.name : $"{part.name} · {pr}";
+                    string label = owned ? part.name : $"{part.name} · {Progress.Money(pr)}";
                     float w = UiKit.PillWidth(label, pillText, s);
                     var r = new Rect(px, y, w, 44 * s);
                     if (r.Contains(Event.current.mousePosition)) hover = i;
@@ -475,7 +475,7 @@ namespace Stunt
                             Tuning.Equip(g, v, i);
                             Toast($"Встановлено: {g.title.ToLower()} «{part.name}»!", true);
                         }
-                        else { Toast($"«{part.name}»: треба ще {pr - Progress.Credits} балів", false); continue; }
+                        else { Toast($"«{part.name}»: треба ще {Progress.Money(pr - Progress.Credits)}", false); continue; }
                         if (v == bike.CurrentVehicle) bike.RefreshTuning();
                     }
                     px += w + 12 * s;
@@ -554,11 +554,11 @@ namespace Stunt
                 {
                     if (unlocked) { selected = i; changed = true; }
                     else if (Progress.TryUnlock(it)) { selected = i; changed = true; Toast($"Відкрито: {label.ToLower()} «{it.name}»!", true); }
-                    else Toast($"«{it.name}»: треба ще {it.price - Progress.Credits} балів", false);
+                    else Toast($"«{it.name}»: треба ще {Progress.Money(it.price - Progress.Credits)}", false);
                 }
                 var ps = new GUIStyle(price);
                 ps.normal.textColor = unlocked ? new Color(1f, 1f, 1f, 0.75f) : UiKit.Gold;
-                GUI.Label(new Rect(r.x - gap * 0.5f, r.yMax + 6 * s, size + gap, 22 * s), unlocked ? it.name : it.price.ToString(), ps);
+                GUI.Label(new Rect(r.x - gap * 0.5f, r.yMax + 6 * s, size + gap, 22 * s), unlocked ? it.name : Progress.Money(it.price), ps);
             }
             y += size + 34 * s;
             return changed;

@@ -88,7 +88,9 @@ namespace Stunt
             pSpeed01 = riding ? speed01 : 0f;
             pSpeed = riding ? Mathf.Abs(bike.Speed) : 0f;
             pSkid = skidSmooth;
-            pVolume = masterVolume * GameSettings.EngineVolume / 0.8f * p.engineVolume;
+            // Байк покинули (стоїть на підніжці, вершник пішки чи за кермом тролейбуса) — мотор заглушено.
+            bool engineOn = !bike.Parked && !bike.RiderAway && PlayerBus.Driving == null;
+            pVolume = engineOn ? masterVolume * GameSettings.EngineVolume / 0.8f * p.engineVolume : 0f;
             pPitch = p.motorPitch;
             pRev = p.revScale;
             pOn = true;

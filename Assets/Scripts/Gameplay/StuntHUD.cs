@@ -92,6 +92,7 @@ namespace Stunt
 
         void OnGUI()
         {
+            if (PlayerBus.Driving != null) return; // за кермом тролейбуса — свій екран
             if (bike == null || scoring == null || MainMenu.IsOpen || MapHUD.BigOpen) return;
             float s = Mathf.Max(0.6f, Screen.height / 1080f);
             if (!Mathf.Approximately(s, lastScale) || scoreNum == null) BuildStyles(s);
@@ -117,12 +118,12 @@ namespace Stunt
         void DrawScore(float s)
         {
             float x = 32 * s, y = 22 * s;
-            UiKit.CardFill(new Rect(x - 16 * s, y - 10 * s, 380 * s, 150 * s), Panel);
+            UiKit.CardFill(new Rect(x - 16 * s, y - 10 * s, 380 * s, 184 * s), Panel);
             GUI.Label(new Rect(x, y, 300 * s, 22 * s), "ОЧКИ", label);
             UiKit.Chrome(new Rect(x - 2 * s, y + 14 * s, 360 * s, 70 * s), Mathf.RoundToInt(shownScore).ToString("N0").Replace(',', ' '), scoreNum, s);
             y += 92 * s;
 
-            string cr = $"Бали  {Progress.Credits:N0}".Replace(',', ' ');
+            string cr = Progress.Money(Progress.Credits);
             var cs = new GUIStyle(chipText) { alignment = TextAnchor.MiddleCenter };
             cs.normal.textColor = Yellow;
             float cw = UiKit.PillWidth(cr, cs, s);
@@ -132,6 +133,14 @@ namespace Stunt
             GUI.Label(crr, cr, cs);
             GUI.Label(new Rect(crr.xMax + 12 * s, y + 5 * s, 240 * s, 22 * s),
                 $"рекорд {scoring.BestDistance:0.0} м · комбо {scoring.BestCombo:N0}".Replace(',', ' '), smallGrey);
+
+            // Майстерність трюків: рівень і смужка до наступного.
+            y += 40 * s;
+            int lvl = StuntSkill.Level;
+            GUI.Label(new Rect(x, y - 2 * s, 220 * s, 22 * s), $"МАЙСТЕРНІСТЬ  {lvl}", label);
+            float bx = x + 190 * s, bw = 150 * s;
+            UiKit.PillFill(new Rect(bx, y + 4 * s, bw, 8 * s), new Color(0f, 0f, 0f, 0.4f));
+            UiKit.PillFill(new Rect(bx, y + 4 * s, Mathf.Max(8 * s, bw * StuntSkill.Progress01), 8 * s), UiKit.Green);
         }
 
         // ------------------------------------------------------------ Комбо

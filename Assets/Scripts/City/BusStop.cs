@@ -7,6 +7,16 @@ namespace Stunt
     /// Коли тролейбус/автобус зупиняється, частина пасажирів виходить і розходиться,
     /// а ті, хто чекав, ідуть до дверей і з'являються в салоні. Згодом на зупинку приходять нові люди.
     /// </summary>
+    /// <summary>Тролейбус чи автобус, у який можна сісти на зупинці (міський або той, яким керує гравець).</summary>
+    public interface ITransitVehicle
+    {
+        int PassengerCount { get; }
+        int FreeSeats { get; }
+        void AddPassenger();
+        void RemovePassenger();
+        Vector3 DoorWorld(int k);
+    }
+
     public class BusStop : MonoBehaviour
     {
         [Tooltip("Ділянка дороги: від перехрестя (i, j) у напрямку dir (пласка сітка міста).")]
@@ -22,7 +32,7 @@ namespace Stunt
 
         State[] state;
         Vector3[] target;
-        TrafficCar[] boardingBus;
+        ITransitVehicle[] boardingBus;
         Transform[] legL, legR;
         float[] phase;
         float respawn;
@@ -44,7 +54,7 @@ namespace Stunt
             int n = people != null ? people.Length : 0;
             state = new State[n];
             target = new Vector3[n];
-            boardingBus = new TrafficCar[n];
+            boardingBus = new ITransitVehicle[n];
             legL = new Transform[n];
             legR = new Transform[n];
             phase = new float[n];
@@ -61,8 +71,12 @@ namespace Stunt
         }
 
         /// <summary>Транспорт став біля зупинки: висадка і посадка.</summary>
-        public void Arrive(TrafficCar bus)
+        public void Arrive(ITransitVehicle bus) => Arrive(bus, out _, out _);
+
+        /// <summary>Висадка й посадка; повертає, скільки людей вийшло і скільки йде до дверей.</summary>
+        public void Arrive(ITransitVehicle bus, out int alighted, out int boarding)
         {
+            alighted = boarding = 0;
             if (state == null) return;
             // Виходять: з'являються біля дверей і розходяться тротуаром.
             int leave = Mathf.Min(bus.PassengerCount, Random.Range(0, 4));
@@ -78,6 +92,7 @@ namespace Stunt
                 target[k] = transform.position + transform.right * side * Random.Range(7f, 12f) + transform.forward * Random.Range(-0.5f, 0.8f);
                 state[k] = State.Leaving;
                 p.gameObject.SetActive(true);
+                alighted++;
             }
             // Заходять ті, хто чекав (поки є місця).
             int room = bus.FreeSeats;
@@ -88,7 +103,31 @@ namespace Stunt
                 boardingBus[k] = bus;
                 target[k] = bus.DoorWorld(0);
                 room--;
+                boarding++;
             }
+        }
+
+        /// <summary>Скільки людей зараз чекає на зупинці.</summary>
+        public int WaitingCount
+        {
+            get
+            {
+                int n = 0;
+                if (state != null) foreach (var s in state) if (s == State.Waiting) n++;
+                return n;
+            }
+        }
+
+        /// <summary>Транспорт поїхав, не дочекавшись: ті, хто йшов до дверей, лишаються чекати.</summary>
+        public void Depart(ITransitVehicle bus)
+        {
+            if (state == null) return;
+            for (int k = 0; k < state.Length; k++)
+                if (state[k] == State.Boarding && boardingBus[k] == bus)
+                {
+                    state[k] = State.Waiting;
+                    boardingBus[k] = null;
+                }
         }
 
         int Find(State s)

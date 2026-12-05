@@ -146,6 +146,9 @@ namespace Stunt
             PlayerPrefs.Save();
         }
 
+        /// <summary>Як показувати гроші: «12 500 ₴».</summary>
+        public static string Money(int amount) => amount.ToString("N0").Replace(',', ' ') + " ₴";
+
         public static bool IsUnlocked(ShopItem item) => item.price <= 0 || PlayerPrefs.GetInt(KeyUnlock + item.id, 0) == 1;
 
         /// <summary>Відкрити за бали. false — не вистачає балів.</summary>
@@ -188,6 +191,7 @@ namespace Stunt
             public int paint, helmet, jacket;
             public float bestDistance, bestTwelve;
             public int bestCombo;
+            public int skillXp;
             /// <summary>Встановлені деталі тюнінгу: «ключ=номер».</summary>
             public System.Collections.Generic.List<string> tune = new System.Collections.Generic.List<string>();
             public System.Collections.Generic.List<int> partColors = new System.Collections.Generic.List<int>();
@@ -212,6 +216,7 @@ namespace Stunt
                 bestDistance = PlayerPrefs.GetFloat("stunt.bestDistance", 0f),
                 bestTwelve = PlayerPrefs.GetFloat("stunt.bestTwelve", 0f),
                 bestCombo = PlayerPrefs.GetInt("stunt.bestCombo", 0),
+                skillXp = StuntSkill.Xp,
             };
             foreach (var it in AllItems())
                 if (it.price > 0 && IsUnlocked(it)) d.unlocks.Add(it.id);
@@ -236,6 +241,7 @@ namespace Stunt
             PlayerPrefs.SetFloat("stunt.bestDistance", d.bestDistance);
             PlayerPrefs.SetFloat("stunt.bestTwelve", d.bestTwelve);
             PlayerPrefs.SetInt("stunt.bestCombo", d.bestCombo);
+            StuntSkill.SetXp(d.skillXp);
             if (d.partColors != null)
                 for (int g = 0; g < PartColors.Length && g < d.partColors.Count; g++)
                     PlayerPrefs.SetInt(KeyPartColor + PartColors[g].key, d.partColors[g]);
@@ -256,6 +262,7 @@ namespace Stunt
             foreach (var k in new[] { KeyPaint, KeyHelmet, KeyJacket, "stunt.bestDistance", "stunt.bestTwelve", "stunt.bestCombo" })
                 PlayerPrefs.DeleteKey(k);
             foreach (var k in Tuning.EquipKeys()) PlayerPrefs.DeleteKey(k);
+            StuntSkill.Reset();
             foreach (var g in PartColors) PlayerPrefs.DeleteKey(KeyPartColor + g.key);
             PlayerPrefs.Save();
         }

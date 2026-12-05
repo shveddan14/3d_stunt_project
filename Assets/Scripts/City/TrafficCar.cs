@@ -10,7 +10,7 @@ namespace Stunt
     /// Тіло кінематичне: машину не зіштовхнеш, а от байк від удару об неї падає.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
-    public class TrafficCar : MonoBehaviour
+    public class TrafficCar : MonoBehaviour, ITransitVehicle
     {
         [Tooltip("Місто, до якого належить машина.")]
         public TrafficSystem system;
@@ -270,6 +270,17 @@ namespace Stunt
                         honkCooldown = Random.Range(2.5f, 4f);
                     }
                 }
+            }
+
+            // Тролейбус гравця — як машина попереду.
+            foreach (var pb in PlayerBus.All)
+            {
+                Vector3 rel = pb.transform.position - pos;
+                float ahead = Vector3.Dot(rel, fwd);
+                if (ahead <= 0f || ahead > 32f) continue;
+                if (Mathf.Abs(Vector3.Dot(rel, transform.right)) > 2.8f) continue;
+                float gap = ahead - (length + pb.length) * 0.5f - 2f;
+                target = Mathf.Min(target, StopSpeed(gap));
             }
 
             // Пішоходи на дорозі (на зебрі або збиті) — пропускаємо.
