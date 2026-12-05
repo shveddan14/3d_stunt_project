@@ -34,6 +34,14 @@ namespace Stunt
         [Tooltip("Відстань від осі дороги до центру смуги.")]
         public float laneOffset = 2.25f;
 
+        [Header("Рельєф і криві вулиці")]
+        [Tooltip("Наскільки вулиці відхиляються від прямої, м.")]
+        public float curveAmp = 0f;
+        [Tooltip("Висота пагорбів, м.")]
+        public float hillAmp = 0f;
+        [Tooltip("Фази хвиль (задає генератор від сіду міста).")]
+        public Vector4 warpPhase, hillPhase;
+
         [Header("Світлофори, с")]
         public float greenTime = 10f;
         public float yellowTime = 2f;
@@ -143,6 +151,64 @@ namespace Stunt
             Vector3 ab = b - a;
             float t = (ab.x * db.z - ab.z * db.x) / denom;
             return a + da * t;
+        }
+
+        // ------------------------------------------------------------ Рельєф і криві вулиці
+        //
+        // Місто логічно — рівна сітка (усі Node/Lane/Corner — у «пласких» координатах).
+        // Warp плавно гне її: зсуває вулиці вбік (криві) і піднімає на пагорби. Біля краю міста
+        // вигин сходить нанівець — крайні вулиці прямі й на рівні землі, тож траси стикуються як раніше.
+
+        const float CurveL1 = 340f, CurveL2 = 230f, HillL1 = 380f, HillL2 = 260f;
+
+        public bool Warped => curveAmp > 0f || hillAmp > 0f;
+
+        /// <summary>0 на крайніх вулицях, 1 — всередині міста.</summary>
+        float Fade(float x, float z, float width)
+        {
+            Vector3 n0 = Node(0, 0), n1 = Node(nx - 1, nz - 1);
+            float d = Mathf.Min(Mathf.Min(x - n0.x, n1.x - x), Mathf.Min(z - n0.z, n1.z - z));
+            float t = Mathf.Clamp01(d / width);
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>Зсув вулиць у площині (м) у пласкій точці (x, z).</summary>
+        public Vector2 Displacement(float x, float z)
+        {
+            if (curveAmp <= 0f) return Vector2.zero;
+            float w = curveAmp * Fade(x, z, spacing * 1.3f);
+            if (w <= 0f) return Vector2.zero;
+            const float k1 = 2f * Mathf.PI / CurveL1, k2 = 2f * Mathf.PI / CurveL2;
+            float dx = 0.65f * Mathf.Sin(z * k1 + warpPhase.x) + 0.35f * Mathf.Sin((x + z) * k2 + warpPhase.y);
+            float dz = 0.65f * Mathf.Sin(x * k1 + warpPhase.z) + 0.35f * Mathf.Sin((x - z) * k2 + warpPhase.w);
+            return new Vector2(dx, dz) * w;
+        }
+
+        /// <summary>Висота землі (м) у пласкій точці (x, z): 0 на краю, пагорби всередині.</summary>
+        public float Height(float x, float z)
+        {
+            if (hillAmp <= 0f) return 0f;
+            float w = Fade(x, z, spacing * 1.8f);
+            if (w <= 0f) return 0f;
+            const float k1 = 2f * Mathf.PI / HillL1, k2 = 2f * Mathf.PI / HillL2;
+            float n = 0.6f * Mathf.Sin(x * k1 + hillPhase.x) * Mathf.Cos(z * k1 + hillPhase.y)
+                    + 0.4f * Mathf.Sin((0.8f * x - 0.6f * z) * k2 + hillPhase.z);
+            return hillAmp * w * (0.5f + 0.5f * n);
+        }
+
+        /// <summary>Пласка точка міста → точка у світі (криві вулиці + пагорби; y додається до висоти землі).</summary>
+        public Vector3 Warp(Vector3 p)
+        {
+            if (!Warped) return p;
+            Vector2 d = Displacement(p.x, p.z);
+            return new Vector3(p.x + d.x, p.y + Height(p.x, p.z), p.z + d.y);
+        }
+
+        /// <summary>Напрямок dir у пласкій точці p → напрямок у світі (з нахилом на схилі).</summary>
+        public Vector3 WarpDir(Vector3 p, Vector3 dir)
+        {
+            if (!Warped) return dir;
+            return Warp(p + dir * 0.5f) - Warp(p - dir * 0.5f);
         }
 
         // ------------------------------------------------------------ Тротуари

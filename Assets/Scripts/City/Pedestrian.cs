@@ -92,7 +92,9 @@ namespace Stunt
             pos = len * startProgress;
             phase = Random.value * 10f;
             y = TrafficSystem.CurbHeight;
-            transform.SetPositionAndRotation(PathPoint(), Quaternion.LookRotation(b - a));
+            Vector3 startDir = WalkDir();
+            startDir.y = 0f;
+            transform.SetPositionAndRotation(PathPoint(), Quaternion.LookRotation(startDir.sqrMagnitude > 1e-6f ? startDir : Vector3.forward));
         }
 
         void OnDestroy()
@@ -159,8 +161,11 @@ namespace Stunt
         {
             Vector3 p = a + (b - a) * (len > 0.01f ? pos / len : 0f);
             p.y = y;
-            return p;
+            return sys.Warp(p); // пласка доріжка → крива вулиця на пагорбах
         }
+
+        /// <summary>Напрямок ходьби вздовж поточного відрізка — у світі.</summary>
+        Vector3 WalkDir() => sys.WarpDir(a + (b - a) * (len > 0.01f ? pos / len : 0f), b - a);
 
         // ------------------------------------------------------------ Кадр
 
@@ -218,8 +223,8 @@ namespace Stunt
             delta.y = 0f;
             moveSpeed = Mathf.Lerp(moveSpeed, delta.magnitude / Mathf.Max(dt, 1e-4f), 1f - Mathf.Exp(-10f * dt));
             Vector3 face = state == State.Waiting
-                ? sys.Corner(crossBi, crossBj, crossSx, crossSz) - transform.position
-                : (delta.sqrMagnitude > 1e-6f ? delta : b - a);
+                ? sys.Warp(sys.Corner(crossBi, crossBj, crossSx, crossSz)) - transform.position
+                : (delta.sqrMagnitude > 1e-6f ? delta : WalkDir());
             face.y = 0f;
             Quaternion rot = transform.rotation;
             if (face.sqrMagnitude > 1e-4f)
@@ -329,7 +334,7 @@ namespace Stunt
             getUpT += dt / 1.3f;
             float k = Mathf.SmoothStep(0f, 1f, getUpT);
             Vector3 target = PathPoint();
-            Vector3 face = b - a;
+            Vector3 face = WalkDir();
             face.y = 0f;
             Quaternion up = Quaternion.LookRotation(face.sqrMagnitude > 1e-4f ? face : Vector3.forward);
             transform.SetPositionAndRotation(Vector3.Lerp(getUpFrom, target, k), Quaternion.Slerp(getUpFromRot, up, k));

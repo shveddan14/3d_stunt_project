@@ -27,6 +27,18 @@ namespace Stunt.EditorTools
             combinedCounter = 0;
         }
 
+        /// <summary>Зберегти згенеровану сітку файлом (щоб не роздувала сцену).</summary>
+        public static Mesh SaveMeshAsset(Mesh m) => SaveCombined(m);
+
+        /// <summary>Сітки під root, що досі живуть лише в пам'яті, — у файли.</summary>
+        public static void SaveLooseMeshes(Transform root)
+        {
+            foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
+                if (mf.sharedMesh != null && !EditorUtility.IsPersistent(mf.sharedMesh)) SaveCombined(mf.sharedMesh);
+            foreach (var mc in root.GetComponentsInChildren<MeshCollider>(true))
+                if (mc.sharedMesh != null && !EditorUtility.IsPersistent(mc.sharedMesh)) SaveCombined(mc.sharedMesh);
+        }
+
         static Mesh SaveCombined(Mesh m)
         {
             if (!AssetDatabase.IsValidFolder(CombinedDir)) ResetCombinedAssets();

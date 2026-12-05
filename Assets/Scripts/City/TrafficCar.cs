@@ -253,6 +253,13 @@ namespace Stunt
 
         void Place(Vector3 pos, Vector3 forward, bool teleport)
         {
+            // Логіка — на пласкій сітці міста; на екрані — на кривих вулицях і пагорбах.
+            if (sys.Warped)
+            {
+                Vector3 f = forward.sqrMagnitude > 1e-6f ? forward : Vector3.forward;
+                forward = sys.WarpDir(pos, f);
+                pos = sys.Warp(pos);
+            }
             if (forward.sqrMagnitude < 1e-6f) forward = transform.forward;
             var rot = Quaternion.LookRotation(forward, Vector3.up);
             if (teleport)

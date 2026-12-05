@@ -29,7 +29,7 @@ namespace Stunt.EditorTools
             cityAssetsReady = false;
             stuccos = null;
             SetupSkyAndSun();
-            BuildCity(new CityConfig { name = "Preview", origin = Vector3.zero, nx = 4, nz = 4, seed = seed, cars = 14, pedsPerBlock = 5 });
+            BuildCity(new CityConfig { name = "Preview", origin = Vector3.zero, nx = 6, nz = 6, seed = seed, cars = 24, pedsPerBlock = 3, curveAmp = 13f, hillAmp = 8f });
             var cam = Camera.main;
             cam.transform.SetPositionAndRotation(new Vector3(72f + 1.2f, 1.7f, 14f), Quaternion.Euler(4f, 0f, 0f));
             cam.farClipPlane = 600f;

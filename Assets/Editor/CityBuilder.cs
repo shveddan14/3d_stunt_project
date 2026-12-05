@@ -32,6 +32,8 @@ namespace Stunt.EditorTools
             public int pedsPerBlock = 4;
             public bool connectorFromParking;
             public bool trolley = true;                        // тролейбусні дроти над вулицями
+            public float curveAmp = 10f;                       // наскільки вигинаються вулиці, м
+            public float hillAmp = 6f;                         // висота пагорбів, м
         }
 
         static CityConfig curCity = new CityConfig();
@@ -57,6 +59,13 @@ namespace Stunt.EditorTools
             sys.origin = cfg.origin;
             sys.nx = cfg.nx;
             sys.nz = cfg.nz;
+            // Криві вулиці й пагорби — свої для кожного міста.
+            var wr = new System.Random(cfg.seed * 31 + 7);
+            float Ph() => (float)wr.NextDouble() * Mathf.PI * 2f;
+            sys.curveAmp = cfg.curveAmp;
+            sys.hillAmp = cfg.hillAmp;
+            sys.warpPhase = new Vector4(Ph(), Ph(), Ph(), Ph());
+            sys.hillPhase = new Vector4(Ph(), Ph(), Ph(), Ph());
             sys.redOn = Lamp("LightRedOn", new Color(1f, 0.1f, 0.05f), true);
             sys.redOff = Lamp("LightRedOff", new Color(0.25f, 0.04f, 0.03f), false);
             sys.yellowOn = Lamp("LightYellowOn", new Color(1f, 0.75f, 0.05f), true);
@@ -68,6 +77,8 @@ namespace Stunt.EditorTools
             Vector3 min = sys.Node(0, 0), max = sys.Node(sys.nx - 1, sys.nz - 1);
             Vector3 center = (min + max) * 0.5f;
             float extent = Mathf.Max(max.x - min.x, max.z - min.z) + W + 40f;
+            sys.activeRadius = extent * 0.5f + 300f;
+            int lampPointsFrom = nightLampPoints.Count;
 
             // Асфальт під усім містом; квартали — підняті тротуарні плити.
             var ground = Cube("CityAsphalt", root, new Vector3(center.x, -0.5f, center.z),
@@ -169,6 +180,10 @@ namespace Stunt.EditorTools
             }
 
             if (cfg.trolley) BuildTrolleyWires(root, sys);
+
+            // Криві вулиці й пагорби: гнемо все збудоване (машини й пішоходи гнуться самі на ходу).
+            WarpCityStatic(root, sys, lightsRoot, lamps);
+            for (int k = lampPointsFrom; k < nightLampPoints.Count; k++) nightLampPoints[k] = sys.Warp(nightLampPoints[k]);
 
             // --- Машини ---
             EnsureCarMeshes();

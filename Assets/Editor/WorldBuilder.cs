@@ -35,30 +35,38 @@ namespace Stunt.EditorTools
             lawn.isStatic = true;
             Tile(lawn, 5f);
 
-            var center = BuildCity(new CityConfig { name = "City", origin = new Vector3(-144f, 0f, 100f), connectorFromParking = true, pedsPerBlock = 6 });
+            // Міста більші (7 × 7 перехресть, Західне 6 × 6), з кривими вулицями й пагорбами.
+            var center = BuildCity(new CityConfig
+            {
+                name = "City", origin = new Vector3(-144f, 0f, 100f), nx = 7, nz = 7, connectorFromParking = true,
+                pedsPerBlock = 4, cars = 60, curveAmp = 10f, hillAmp = 6f,
+            });
             var east = BuildCity(new CityConfig
             {
-                name = "City_East", origin = new Vector3(1056f, 0f, 100f), seed = 7301,
-                tallCenter = 85f, tallEdge = 28f, brickShare = 0.2f, parkChance = 0.08f, cars = 36,
+                name = "City_East", origin = new Vector3(1056f, 0f, 100f), nx = 7, nz = 7, seed = 7301,
+                tallCenter = 85f, tallEdge = 28f, brickShare = 0.2f, parkChance = 0.08f, cars = 56, pedsPerBlock = 3,
+                curveAmp = 7f, hillAmp = 4f,
             });
             var north = BuildCity(new CityConfig
             {
-                name = "City_North", origin = new Vector3(-144f, 0f, 1300f), seed = 9157,
-                tallCenter = 24f, tallEdge = 11f, brickShare = 0.85f, parkChance = 0.2f, cars = 30,
+                name = "City_North", origin = new Vector3(-144f, 0f, 1250f), nx = 7, nz = 7, seed = 9157,
+                tallCenter = 24f, tallEdge = 11f, brickShare = 0.85f, parkChance = 0.2f, cars = 46, pedsPerBlock = 3,
+                curveAmp = 13f, hillAmp = 8f,
             });
             var west = BuildCity(new CityConfig
             {
-                name = "City_West", origin = new Vector3(-1308f, 0f, 172f), nx = 4, nz = 4, seed = 4423,
-                tallCenter = 18f, tallEdge = 8f, brickShare = 0.4f, parkChance = 0.35f, cars = 20, pedsPerBlock = 3, trolley = false,
+                name = "City_West", origin = new Vector3(-1308f, 0f, 172f), nx = 6, nz = 6, seed = 4423,
+                tallCenter = 18f, tallEdge = 8f, brickShare = 0.4f, parkChance = 0.35f, cars = 34, pedsPerBlock = 3, trolley = false,
+                curveAmp = 14f, hillAmp = 6f,
             });
             cities.AddRange(new[] { center, east, north, west });
 
-            WorldSpawn CitySpawn(string n, TrafficSystem t) => new WorldSpawn
+            WorldSpawn CitySpawn(string n, TrafficSystem t)
             {
-                name = n,
-                position = t.Node(1, 0) + new Vector3(t.laneOffset, 0f, t.roadWidth * 0.5f + 12f),
-                yaw = 0f,
-            };
+                Vector3 flat = t.Node(1, 0) + new Vector3(t.laneOffset, 0f, t.roadWidth * 0.5f + 12f);
+                Vector3 f = t.WarpDir(flat, Vector3.forward);
+                return new WorldSpawn { name = n, position = t.Warp(flat), yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg };
+            }
             spawns.Add(CitySpawn("Місто", center));
             spawns.Add(CitySpawn("Східне місто", east));
             spawns.Add(CitySpawn("Північне місто", north));

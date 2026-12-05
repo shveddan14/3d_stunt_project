@@ -141,6 +141,7 @@ namespace Stunt.EditorTools
                     skip: r => r.name == "Lens" || (blocks != null && r.transform.IsChildOf(blocks)));
                 foreach (var r in city.GetComponentsInChildren<MeshRenderer>())
                     if (NoShadowMaterial(r.sharedMaterial)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                SceneOptimizer.SaveLooseMeshes(city); // вигнуті сітки, що не злились (кілька матеріалів тощо)
             }
             var highways = GameObject.Find("Highways");
             if (highways != null)

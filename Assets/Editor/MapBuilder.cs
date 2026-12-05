@@ -33,6 +33,17 @@ namespace Stunt.EditorTools
                 for (int x = Mathf.Max(0, a.x); x <= Mathf.Min(w - 1, b.x); x++)
                     px[y * w + x] = c;
             }
+            // Прямокутник на пласкій сітці міста, намальований вигнутим (криві вулиці).
+            void WarpedRect(TrafficSystem sys, Vector3 center, float sx, float sz, Color c)
+            {
+                float step = mpp * 0.5f;
+                for (float z = -sz * 0.5f; z <= sz * 0.5f; z += step)
+                for (float x = -sx * 0.5f; x <= sx * 0.5f; x += step)
+                {
+                    var q = P(sys.Warp(center + new Vector3(x, 0f, z)));
+                    if (q.x >= 0 && q.y >= 0 && q.x < w && q.y < h) px[q.y * w + q.x] = c;
+                }
+            }
             void Line(Vector3 a, Vector3 b, float widthMeters, Color c)
             {
                 float len = Vector3.Distance(a, b);
@@ -82,13 +93,13 @@ namespace Stunt.EditorTools
             {
                 Vector3 n0 = c.Node(0, 0), n1 = c.Node(c.nx - 1, c.nz - 1);
                 float ext = Mathf.Max(n1.x - n0.x, n1.z - n0.z) + c.roadWidth + 40f;
-                Rect((n0 + n1) * 0.5f, ext, ext, MapRoad);
+                WarpedRect(c, (n0 + n1) * 0.5f, ext, ext, MapRoad);
                 for (int i = 0; i < c.nx - 1; i++)
                 for (int j = 0; j < c.nz - 1; j++)
                 {
                     Vector3 bc = c.BlockCenter(i, j);
                     float size = c.spacing - c.roadWidth;
-                    Rect(bc, size, size, MapBlock);
+                    WarpedRect(c, bc, size, size, MapBlock);
                 }
             }
             // Сквери — з об'єктів газонів у сцені.
