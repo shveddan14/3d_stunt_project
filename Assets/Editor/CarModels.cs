@@ -397,11 +397,13 @@ namespace Stunt.EditorTools
                     Quaternion.Euler(0f, s * -16f, 0f));
                 // Задні ліхтарі: на кормі й загинаються на крило (L-подібні).
                 float hr = c.HW(zr + 0.03f);
-                Cube("Taillight", car, new Vector3(s * (hr - 0.2f), yTail, zr - 0.012f), new Vector3(0.4f, 0.07f, 0.03f), taillight, false);
+                Cube("Taillight", car, new Vector3(s * (hr - 0.23f), yTail, zr - 0.012f), new Vector3(0.46f, 0.09f, 0.03f), taillight, false);
+                // Внутрішня «ніжка» L-подібного ліхтаря.
+                Cube("Taillight", car, new Vector3(s * (hr - 0.43f), yTail - 0.075f, zr - 0.012f), new Vector3(0.06f, 0.08f, 0.03f), taillight, false);
                 // Загин ліхтаря на крило — по поверхні боковини (з її нахилом у плані).
-                float zs = zr + 0.16f;
+                float zs = zr + 0.2f;
                 float slope = Mathf.Atan2(c.HW(zs + 0.05f) - c.HW(zs - 0.05f), 0.1f) * Mathf.Rad2Deg;
-                Cube("Taillight", car, new Vector3(s * (c.HW(zs) - 0.012f), yTail, zs), new Vector3(0.016f, 0.06f, 0.2f), taillight, false,
+                Cube("Taillight", car, new Vector3(s * (c.HW(zs) - 0.012f), yTail, zs), new Vector3(0.016f, 0.085f, 0.3f), taillight, false,
                     Quaternion.Euler(0f, -s * slope, 0f));
                 // Дзеркало на ніжці.
                 float zm = c.zWs0 - 0.18f;

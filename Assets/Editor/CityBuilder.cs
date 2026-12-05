@@ -206,7 +206,7 @@ namespace Stunt.EditorTools
             public Mesh[] meshes = new Mesh[5];
             public Material[][] mats = new Material[5][];
             public Vector3[] pivots = new Vector3[5];
-            public bool phone;
+            public bool phone, pockets;
         }
 
         static PersonVariant[] personVariants;
@@ -216,14 +216,17 @@ namespace Stunt.EditorTools
         {
             if (personVariants != null && personVariants[0].meshes[0] != null) return;
             // Як на вулиці з референсу: пуховики й худі, джинси, білі кросівки, дехто з телефоном у руці.
-            var specs = new (Outfit outfit, bool longHair, bool skirt, bool phone, bool beanie, bool hood)[]
+            var specs = new (Outfit outfit, bool longHair, bool skirt, bool phone, bool beanie, bool hood, bool backpack, bool pockets, bool filming, bool hoodUp)[]
             {
-                (Outfit.Puffer, false, false, false, false, false),
-                (Outfit.Puffer, false, false, true, true, true),
-                (Outfit.Puffer, true, false, true, false, false),
-                (Outfit.Puffer, true, true, false, false, false),
-                (Outfit.Hoodie, false, false, false, false, true),
-                (Outfit.Puffer, false, false, true, false, true),
+                (Outfit.Puffer, false, false, false, false, false, false, true, false, false),
+                (Outfit.Puffer, false, false, true, true, true, false, false, false, false),
+                (Outfit.Puffer, true, false, true, false, false, false, false, false, false),
+                (Outfit.Puffer, true, true, false, false, false, false, true, false, false),
+                (Outfit.Hoodie, false, false, false, false, true, false, true, false, true),
+                (Outfit.Puffer, false, false, true, false, true, true, false, false, false),
+                (Outfit.Puffer, false, false, false, false, false, true, true, false, false),
+                (Outfit.Hoodie, false, false, false, false, true, true, false, true, false),
+                (Outfit.Puffer, false, false, false, false, true, false, false, true, false),
             };
             personVariants = new PersonVariant[specs.Length];
             for (int v = 0; v < specs.Length; v++)
@@ -231,8 +234,8 @@ namespace Stunt.EditorTools
                 var sp = specs[v];
                 var tmp = new GameObject("PersonTemplate");
                 var (l, r, a, b) = BuildPerson(tmp.transform, shirts[0], trousers[0], skins[0], hairs[0], sneakerMat, sp.longHair, sp.skirt,
-                    sp.outfit, sp.phone, sp.beanie, sp.hood);
-                var pv = personVariants[v] = new PersonVariant { phone = sp.phone };
+                    sp.outfit, sp.phone, sp.beanie, sp.hood, false, sp.backpack, sp.pockets, sp.filming, sp.hoodUp);
+                var pv = personVariants[v] = new PersonVariant { phone = sp.phone || sp.filming, pockets = sp.pockets };
                 var ts = new[] { tmp.transform, l, r, a, b };
                 for (int i = 0; i < 5; i++)
                 {
@@ -297,8 +300,9 @@ namespace Stunt.EditorTools
             ped.walkSpeed = 1.1f + (float)rng.NextDouble() * 0.5f;
             ped.legL = legL;
             ped.legR = legR;
-            ped.armL = armL;
-            ped.armR = pv.phone ? null : armR; // рука з телефоном не махає
+            // Рука з телефоном і руки в кишенях не махають.
+            ped.armL = pv.pockets ? null : armL;
+            ped.armR = pv.phone || pv.pockets ? null : armR;
         }
 
         // ------------------------------------------------------------ Квартал
@@ -468,6 +472,10 @@ namespace Stunt.EditorTools
             carDark = Mat("CarDark", new Color(0.06f, 0.06f, 0.07f), 0.4f);
             headlight = Mat("CarHeadlight", new Color(1f, 0.97f, 0.85f), 0.9f);
             taillight = Mat("CarTaillight", new Color(0.8f, 0.05f, 0.05f), 0.8f);
+            // Габарити світяться і вдень (як на фото); уночі DayNight робить їх яскравішими.
+            taillight.EnableKeyword("_EMISSION");
+            taillight.SetColor("_EmissionColor", new Color(0.9f, 0.04f, 0.03f));
+            taillight.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
             rimMetal = Mat("RimMetal", new Color(0.72f, 0.73f, 0.75f), 0.85f, 1f);
             poleMat = Mat("LampPole", new Color(0.16f, 0.17f, 0.18f), 0.45f, 0.6f);
 
@@ -524,9 +532,10 @@ namespace Stunt.EditorTools
             // Верхній одяг — темні пуховики/худі (нейлон трохи блищить), джинси різних відтінків.
             shirts = Set("Shirt", 0.42f, new Color(0.035f, 0.035f, 0.04f), new Color(0.12f, 0.12f, 0.13f), new Color(0.05f, 0.07f, 0.14f),
                 new Color(0.2f, 0.22f, 0.14f), new Color(0.55f, 0.48f, 0.38f), new Color(0.25f, 0.17f, 0.11f), new Color(0.04f, 0.04f, 0.045f),
-                new Color(0.8f, 0.8f, 0.78f), new Color(0.3f, 0.32f, 0.34f));
+                new Color(0.8f, 0.8f, 0.78f), new Color(0.3f, 0.32f, 0.34f), new Color(0.6f, 0.6f, 0.6f));
             trousers = Set("Trousers", 0.12f, new Color(0.14f, 0.2f, 0.33f), new Color(0.07f, 0.09f, 0.14f),
-                new Color(0.05f, 0.05f, 0.055f), new Color(0.3f, 0.37f, 0.5f), new Color(0.2f, 0.2f, 0.21f));
+                new Color(0.05f, 0.05f, 0.055f), new Color(0.3f, 0.37f, 0.5f), new Color(0.2f, 0.2f, 0.21f), new Color(0.5f, 0.5f, 0.51f),
+                new Color(0.62f, 0.62f, 0.62f));
             sneakerBlack = Mat("SneakerBlack", new Color(0.05f, 0.05f, 0.055f), 0.3f);
             skins = Set("Skin", 0.3f, new Color(0.95f, 0.78f, 0.65f), new Color(0.8f, 0.6f, 0.45f),
                 new Color(0.55f, 0.38f, 0.26f), new Color(0.36f, 0.24f, 0.17f));

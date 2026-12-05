@@ -15,7 +15,7 @@ namespace Stunt.EditorTools
     {
         static Material frameMetal, chrome, rubber, seatMat, lensMat, batteryMat, engineMat, springMat, gloveMat, bootMat,
             guardMat, goggleMat, leafMat, barkMat, forkGold, rimAccent, sneakerMat, soleMat, webPrintMat, drawstringMat,
-            phoneMat, phoneScreenMat, beanieMat;
+            phoneMat, phoneScreenMat, beanieMat, backpackMat;
 
         static void EnsureRealMaterials()
         {
@@ -44,6 +44,7 @@ namespace Stunt.EditorTools
             phoneScreenMat.EnableKeyword("_EMISSION");
             phoneScreenMat.SetColor("_EmissionColor", new Color(0.55f, 0.7f, 0.9f) * 0.9f);
             beanieMat = Mat("Beanie", new Color(0.05f, 0.05f, 0.055f), 0.1f);
+            backpackMat = Mat("Backpack", new Color(0.06f, 0.06f, 0.065f), 0.3f);
             webPrintMat = WebPrintMaterial();
             leafMat = LeafMaterial();
             foreach (var m in new[] { frameMetal, chrome, rubber, seatMat, lensMat, batteryMat, engineMat, springMat, gloveMat, bootMat, guardMat, goggleMat })
@@ -516,11 +517,12 @@ namespace Stunt.EditorTools
             var body = Empty("RiderBody", rider, Vector3.zero);
             BuildRider(body, new RiderPose
             {
-                pelvis = new Vector3(0f, 1.07f, -0.33f), waist = new Vector3(0f, 1.21f, -0.28f), chest = new Vector3(0f, 1.39f, -0.19f),
-                neck = new Vector3(0f, 1.57f, -0.08f), head = new Vector3(0f, 1.73f, 0.0f),
-                hip = new Vector3(-0.11f, 1.06f, -0.3f), knee = new Vector3(-0.17f, 0.96f, 0.13f),
+                // Як на фото: сидить ближче до хвоста, корпус трохи відкинутий назад, руки майже прямі до керма.
+                pelvis = new Vector3(0f, 1.07f, -0.36f), waist = new Vector3(0f, 1.22f, -0.34f), chest = new Vector3(0f, 1.4f, -0.29f),
+                neck = new Vector3(0f, 1.58f, -0.22f), head = new Vector3(0f, 1.74f, -0.15f),
+                hip = new Vector3(-0.11f, 1.06f, -0.33f), knee = new Vector3(-0.17f, 0.97f, 0.12f),
                 ankle = new Vector3(-0.16f, 0.56f, -0.07f), toe = new Vector3(-0.16f, 0.48f, 0.07f),
-                shoulder = new Vector3(-0.2f, 1.51f, -0.12f), elbow = new Vector3(-0.35f, 1.35f, 0.07f), wrist = new Vector3(-0.33f, 1.18f, 0.33f),
+                shoulder = new Vector3(-0.2f, 1.52f, -0.26f), elbow = new Vector3(-0.31f, 1.36f, 0.03f), wrist = new Vector3(-0.33f, 1.18f, 0.33f),
             });
 
             visual.rearWheel = rearWheel;
@@ -714,7 +716,8 @@ namespace Stunt.EditorTools
         /// </summary>
         static (Transform legL, Transform legR, Transform armL, Transform armR) BuildPerson(Transform body, Material shirt, Material pantsMat,
             Material skin, Material hair, Material shoes, bool longHair, bool skirt, Outfit outfit = Outfit.Plain, bool phone = false,
-            bool beanie = false, bool hood = false, bool print = false)
+            bool beanie = false, bool hood = false, bool print = false, bool backpack = false, bool pockets = false, bool filming = false,
+            bool hoodUp = false)
         {
             var kit = new MeshKit();
             Vector3 pelvis = new Vector3(0f, 0.96f, 0f), chest = new Vector3(0f, 1.3f, 0.01f), neck = new Vector3(0f, 1.5f, 0f), head = new Vector3(0f, 1.66f, 0.02f);
@@ -771,14 +774,41 @@ namespace Stunt.EditorTools
             }
             else kit.Add(Geo.Ellipsoid(head + new Vector3(0f, 0.035f, -0.012f), new Vector3(0.096f, 0.094f, 0.107f), 14), hair);
             if (longHair) kit.Add(Geo.Ellipsoid(head + new Vector3(0f, -0.08f, -0.06f), new Vector3(0.09f, 0.14f, 0.06f), 12), hair);
+            if (hoodUp)
+            {
+                // Капюшон на голові: оболонка трохи більша за голову, обличчя видно спереду.
+                kit.Add(Geo.Ellipsoid(head + new Vector3(0f, 0.025f, -0.035f), new Vector3(0.108f, 0.128f, 0.118f), 16), shirt);
+                kit.Add(Geo.Tube(new[] { head + new Vector3(-0.09f, -0.09f, 0.04f), head + new Vector3(-0.1f, 0.04f, 0.07f), head + new Vector3(0f, 0.12f, 0.06f),
+                    head + new Vector3(0.1f, 0.04f, 0.07f), head + new Vector3(0.09f, -0.09f, 0.04f) }, new[] { 0.018f, 0.02f, 0.02f, 0.02f, 0.018f }, 8), shirt);
+            }
+            if (backpack)
+            {
+                // Рюкзак на спині і лямки через плечі.
+                var bag = Geo.RoundRect(-0.12f, 1.0f, 0.12f, 1.42f, 0.06f);
+                var bagMesh = Geo.Extrude(bag, 0.075f, 0.035f);
+                kit.Add(bagMesh, Matrix4x4.TRS(new Vector3(0f, 0f, -0.235f), Quaternion.Euler(0f, 90f, 0f), Vector3.one), backpackMat);
+                kit.Add(Geo.Ellipsoid(new Vector3(0f, 1.1f, -0.32f), new Vector3(0.1f, 0.08f, 0.04f), 10), backpackMat); // передня кишеня
+                foreach (float sx in new[] { -1f, 1f })
+                    kit.Add(Geo.Tube(new[] { new Vector3(sx * 0.1f, 1.4f, -0.16f), new Vector3(sx * 0.12f, 1.48f, -0.02f), new Vector3(sx * 0.12f, 1.42f, 0.13f),
+                        new Vector3(sx * 0.11f, 1.2f, 0.16f), new Vector3(sx * 0.12f, 1.05f, -0.12f) }, new[] { 0.014f, 0.014f, 0.014f, 0.014f, 0.014f }, 6, true, 1.8f, 0.6f), backpackMat);
+            }
             kit.Attach(body.gameObject, "PersonBody");
 
             Transform Arm(int s)
             {
-                bool holds = phone && s > 0;
+                bool holds = (phone || filming) && s > 0;
+                bool inPocket = pockets && !holds;
                 Vector3 sh = new Vector3(s * 0.2f, 1.45f, 0f), el = new Vector3(s * 0.23f, 1.17f, -0.01f), wr = new Vector3(s * 0.24f, 0.93f, 0.03f);
                 if (outfit == Outfit.Puffer) { sh.x += s * 0.02f; el.x += s * 0.03f; wr.x += s * 0.02f; }
-                if (holds) { el = new Vector3(s * 0.22f, 1.18f, 0.04f); wr = new Vector3(s * 0.1f, 1.23f, 0.27f); }
+                if (holds && filming) { el = new Vector3(s * 0.24f, 1.3f, 0.2f); wr = new Vector3(s * 0.12f, 1.52f, 0.36f); }
+                else if (holds) { el = new Vector3(s * 0.22f, 1.18f, 0.04f); wr = new Vector3(s * 0.1f, 1.23f, 0.27f); }
+                else if (inPocket)
+                {
+                    // Руки в кишенях: лікоть трохи назовні, кисть схована в кишені.
+                    float out0 = outfit == Outfit.Puffer ? 0.03f : 0f;
+                    el = new Vector3(s * (0.27f + out0), 1.18f, -0.06f);
+                    wr = outfit == Outfit.Hoodie ? new Vector3(s * 0.08f, 1.02f, 0.13f) : new Vector3(s * (0.17f + out0), 0.98f, 0.08f);
+                }
                 var go = Part(s < 0 ? "Arm_L" : "Arm_R", body, sh);
                 var k = new MeshKit();
                 var o = Geo.Offset(sh);
@@ -796,7 +826,7 @@ namespace Stunt.EditorTools
                     Vector3 hand = wr + hd * 0.05f;
                     k.Add(Geo.Ellipsoid(hand, new Vector3(0.03f, 0.04f, 0.055f), 8, Quaternion.LookRotation(hd)), o, skin);
                     Vector3 face = new Vector3(0f, 1.64f, 0.1f);
-                    Vector3 pc = hand + new Vector3(0f, 0.035f, 0.02f);
+                    Vector3 pc = filming ? hand + new Vector3(-0.02f, 0.06f, 0.0f) : hand + new Vector3(0f, 0.035f, 0.02f);
                     Vector3 nrm = (face - pc).normalized;
                     Vector3 along = Vector3.ProjectOnPlane(hd + Vector3.left * 0.0f, nrm).normalized;
                     var q = Quaternion.LookRotation(along, nrm);
@@ -804,7 +834,7 @@ namespace Stunt.EditorTools
                     k.Add(Object.Instantiate(cube), o * Matrix4x4.TRS(pc, q, new Vector3(0.072f, 0.009f, 0.15f)), phoneMat);
                     k.Add(Object.Instantiate(cube), o * Matrix4x4.TRS(pc + nrm * 0.005f, q, new Vector3(0.064f, 0.002f, 0.136f)), phoneScreenMat);
                 }
-                else
+                else if (!inPocket)
                     k.Add(Geo.Ellipsoid(wr + Vector3.down * 0.06f, new Vector3(0.028f, 0.06f, 0.04f), 8), o, skin);
                 k.Attach(go, "Arm");
                 return go.transform;
