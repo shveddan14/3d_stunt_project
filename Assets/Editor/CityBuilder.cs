@@ -181,8 +181,12 @@ namespace Stunt.EditorTools
 
             if (cfg.trolley) BuildTrolleyWires(root, sys);
 
+            // Міський транспорт: маршрути й зупинки (зупинки гнуться разом з вулицями).
+            var transitRng = new System.Random(cfg.seed * 17 + 3);
+            var routes = PlanTransit(root, sys, transitRng, out var stopsRoot);
+
             // Криві вулиці й пагорби: гнемо все збудоване (машини й пішоходи гнуться самі на ходу).
-            WarpCityStatic(root, sys, lightsRoot, lamps);
+            WarpCityStatic(root, sys, lightsRoot, lamps, stopsRoot);
             for (int k = lampPointsFrom; k < nightLampPoints.Count; k++) nightLampPoints[k] = sys.Warp(nightLampPoints[k]);
 
             // --- Машини ---
@@ -198,6 +202,7 @@ namespace Stunt.EditorTools
                 BuildCar(carsRoot, sys, i, j, d, 0.15f + (float)rng.NextDouble() * 0.6f, rng);
                 placed++;
             }
+            BuildTransitVehicles(carsRoot, sys, routes, cfg.trolley, transitRng);
 
             // --- Пішоходи: по кілька на кожен квартал ---
             var pedRoot = new GameObject("Pedestrians").transform;

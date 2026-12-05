@@ -138,7 +138,7 @@ namespace Stunt.EditorTools
                             if (NoShadowMaterial(r.sharedMaterial)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     }
                 SceneOptimizer.CombineStatic(city, city.name,
-                    skip: r => r.name == "Lens" || (blocks != null && r.transform.IsChildOf(blocks)));
+                    skip: r => r.name == "Lens" || r.GetComponentInParent<BusStop>() != null || (blocks != null && r.transform.IsChildOf(blocks)));
                 foreach (var r in city.GetComponentsInChildren<MeshRenderer>())
                     if (NoShadowMaterial(r.sharedMaterial)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 SceneOptimizer.SaveLooseMeshes(city); // вигнуті сітки, що не злились (кілька матеріалів тощо)

@@ -32,6 +32,18 @@ namespace Stunt
         public Transform[] wheels;
         public float wheelRadius = 0.33f;
 
+        [Header("Міський транспорт (тролейбус, автобус)")]
+        [Tooltip("Маршрут по колу: перехрестя-повороти. Порожньо — звичайна машина, що їде куди заманеться.")]
+        public Vector2Int[] route;
+        [Tooltip("Зупинки на маршруті.")]
+        public BusStop[] stops;
+        [Tooltip("Пасажири в салоні: видимий — місце зайняте.")]
+        public GameObject[] seats;
+        [Tooltip("Двері (праворуч), у координатах транспорту.")]
+        public Vector3[] doors;
+        [Tooltip("Скільки стоїть на зупинці, с.")]
+        public float dwellTime = 5f;
+
         public float Speed { get; private set; }
         public Vector3 Forward => transform.forward;
         /// <summary>Зараз проїжджає перехрестя.</summary>
@@ -53,6 +65,43 @@ namespace Stunt
         int toI, toJ, dir;           // їдемо до перехрестя (toI, toJ) з напрямком dir
         int nextDir;
         float wheelAngle;
+        int fromI, fromJ, routeNext;
+        BusStop lastStop, atStop;
+        float dwell;
+
+        public int PassengerCount
+        {
+            get
+            {
+                int n = 0;
+                if (seats != null) foreach (var s in seats) if (s != null && s.activeSelf) n++;
+                return n;
+            }
+        }
+        public int FreeSeats => (seats != null ? seats.Length : 0) - PassengerCount;
+
+        /// <summary>Хтось зайшов у салон — сідає на випадкове вільне місце.</summary>
+        public void AddPassenger() => SetRandomSeat(false, true);
+        /// <summary>Хтось вийшов — звільняє випадкове місце.</summary>
+        public void RemovePassenger() => SetRandomSeat(true, false);
+
+        void SetRandomSeat(bool from, bool to)
+        {
+            if (seats == null || seats.Length == 0) return;
+            int start = Random.Range(0, seats.Length);
+            for (int k = 0; k < seats.Length; k++)
+            {
+                var s = seats[(start + k) % seats.Length];
+                if (s != null && s.activeSelf == from) { s.SetActive(to); return; }
+            }
+        }
+
+        /// <summary>Точка біля дверей k на тротуарі (у світі).</summary>
+        public Vector3 DoorWorld(int k)
+        {
+            if (doors == null || doors.Length == 0) return transform.position + transform.right * 1.6f;
+            return transform.TransformPoint(doors[k % doors.Length]);
+        }
 
         void Start()
         {
@@ -75,6 +124,7 @@ namespace Stunt
             horn.volume = 0.7f;
             horn.playOnAwake = false;
 
+            if (route != null && route.Length > 1) routeNext = 1;
             BeginSegment(startI, startJ, startDir);
             segPos = segLen * startProgress;
             Speed = maxSpeed * 0.6f;
@@ -90,6 +140,9 @@ namespace Stunt
         {
             TrafficSystem.Step(d, out int di, out int dj);
             dir = d;
+            this.fromI = fromI;
+            this.fromJ = fromJ;
+            if (lastStop != null && (lastStop.i != fromI || lastStop.j != fromJ || lastStop.dir != d)) lastStop = null;
             toI = fromI + di;
             toJ = fromJ + dj;
             segA = sys.LaneStart(fromI, fromJ, d);
@@ -103,6 +156,14 @@ namespace Stunt
         /// <summary>Прямо — найчастіше, поворот — рідше, розворот — лише в глухому куті.</summary>
         int ChooseNextDir(int i, int j, int d)
         {
+            if (route != null && route.Length > 1)
+            {
+                // Маршрут: їдемо до наступного повороту, там беремо наступний.
+                if (route[routeNext].x == i && route[routeNext].y == j) routeNext = (routeNext + 1) % route.Length;
+                Vector2Int t = route[routeNext];
+                int want = t.x > i ? 1 : t.x < i ? 3 : t.y > j ? 0 : 2;
+                if (sys.HasRoad(i, j, want)) return want;
+            }
             int straight = d, right = (d + 1) & 3, left = (d + 3) & 3, back = (d + 2) & 3;
             float r = Random.value;
             int[] order = r < 0.5f ? new[] { straight, right, left }
@@ -142,6 +203,31 @@ namespace Stunt
                 {
                     target = Mathf.Min(target, StopSpeed(toStop));
                     waitingForLight = toStop < 12f;
+                }
+            }
+
+            // Зупинка: під'їхати, постояти, поки люди виходять і заходять.
+            if (atStop != null)
+            {
+                dwell += dt;
+                target = 0f;
+                waitingForLight = true;
+                if ((dwell > dwellTime && !atStop.Busy) || dwell > dwellTime + 12f) { lastStop = atStop; atStop = null; }
+            }
+            else if (stops != null && !turning)
+            {
+                foreach (var st in stops)
+                {
+                    if (st == null || st == lastStop || st.i != fromI || st.j != fromJ || st.dir != dir) continue;
+                    float dist = st.along - segPos;
+                    if (dist < -1f) continue;
+                    target = Mathf.Min(target, StopSpeed(dist));
+                    if (dist < 0.9f && Speed < 0.5f)
+                    {
+                        atStop = st;
+                        dwell = 0f;
+                        st.Arrive(this);
+                    }
                 }
             }
 
