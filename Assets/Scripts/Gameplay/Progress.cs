@@ -86,6 +86,57 @@ namespace Stunt
             new ShopItem("jacket.white", "Біле", 1000, color: new Color(0.9f, 0.9f, 0.9f)),
         };
 
+        /// <summary>Деталь байка, яку можна пофарбувати окремо (за іменем матеріалу).</summary>
+        public class PartColorGroup
+        {
+            public string key, title;
+            public string[] materials;
+            public ShopItem[] colors;
+            public PartColorGroup(string key, string title, string[] materials, int priceK)
+            {
+                this.key = key; this.title = title; this.materials = materials;
+                colors = new ShopItem[PartPalette.Length];
+                for (int i = 0; i < PartPalette.Length; i++)
+                {
+                    var c = PartPalette[i];
+                    colors[i] = new ShopItem($"color.{key}.{c.id}", c.name, c.price * priceK / 100, color: c.color);
+                }
+            }
+            /// <summary>Матеріал належить цій деталі: точна назва або з неї починається (ForkGold, ShockSpringBlack…).</summary>
+            public bool Matches(string matName)
+            {
+                foreach (var m in materials) if (matName.StartsWith(m)) return true;
+                return false;
+            }
+        }
+
+        /// <summary>Кольори для деталей. Перший — заводський (свій у кожного транспорту).</summary>
+        static readonly ShopItem[] PartPalette =
+        {
+            new ShopItem("stock", "Заводський", 0),
+            new ShopItem("black", "Чорний", 300, color: new Color(0.05f, 0.05f, 0.055f)),
+            new ShopItem("white", "Білий", 300, color: new Color(0.92f, 0.92f, 0.9f)),
+            new ShopItem("red", "Червоний", 500, color: new Color(0.85f, 0.08f, 0.06f)),
+            new ShopItem("orange", "Помаранч", 500, color: new Color(1f, 0.42f, 0.05f)),
+            new ShopItem("blue", "Синій", 500, color: new Color(0.1f, 0.35f, 0.95f)),
+            new ShopItem("lime", "Лайм", 700, color: new Color(0.55f, 0.95f, 0.1f)),
+            new ShopItem("purple", "Фіолет", 700, color: new Color(0.5f, 0.15f, 0.85f)),
+            new ShopItem("gold", "Золото", 1000, color: new Color(0.95f, 0.68f, 0.18f)),
+        };
+
+        public static readonly PartColorGroup[] PartColors =
+        {
+            new PartColorGroup("rims", "Диски", new[] { "RimPaint" }, 100),
+            new PartColorGroup("fork", "Вилка", new[] { "Fork" }, 120),
+            new PartColorGroup("spring", "Пружина амортизатора", new[] { "ShockSpring" }, 80),
+            new PartColorGroup("seat", "Сидіння", new[] { "SeatLeather" }, 80),
+        };
+
+        const string KeyPartColor = "stunt.partcolor.";
+
+        public static int GetPartColor(int group) => Get(KeyPartColor + PartColors[group].key, PartColors[group].colors);
+        public static void SetPartColor(int group, int value) => Set(KeyPartColor + PartColors[group].key, value);
+
         public static int Credits => PlayerPrefs.GetInt(KeyCredits, 0);
 
         public static void AddCredits(int amount)
@@ -139,6 +190,7 @@ namespace Stunt
             public int bestCombo;
             /// <summary>Встановлені деталі тюнінгу: «ключ=номер».</summary>
             public System.Collections.Generic.List<string> tune = new System.Collections.Generic.List<string>();
+            public System.Collections.Generic.List<int> partColors = new System.Collections.Generic.List<int>();
         }
 
         static System.Collections.Generic.IEnumerable<ShopItem> AllItems()
@@ -146,6 +198,8 @@ namespace Stunt
             foreach (var group in new[] { Vehicles, Places, Paints, Helmets, Jackets })
                 foreach (var it in group) yield return it;
             foreach (var it in Tuning.AllItems()) yield return it;
+            foreach (var g in PartColors)
+                foreach (var it in g.colors) yield return it;
         }
 
         /// <summary>Весь прогрес гравця одним JSON (для хмари).</summary>
@@ -163,6 +217,7 @@ namespace Stunt
                 if (it.price > 0 && IsUnlocked(it)) d.unlocks.Add(it.id);
             foreach (var k in Tuning.EquipKeys())
                 if (PlayerPrefs.HasKey(k)) d.tune.Add(k + "=" + PlayerPrefs.GetInt(k));
+            for (int g = 0; g < PartColors.Length; g++) d.partColors.Add(GetPartColor(g));
             return JsonUtility.ToJson(d);
         }
 
@@ -181,6 +236,9 @@ namespace Stunt
             PlayerPrefs.SetFloat("stunt.bestDistance", d.bestDistance);
             PlayerPrefs.SetFloat("stunt.bestTwelve", d.bestTwelve);
             PlayerPrefs.SetInt("stunt.bestCombo", d.bestCombo);
+            if (d.partColors != null)
+                for (int g = 0; g < PartColors.Length && g < d.partColors.Count; g++)
+                    PlayerPrefs.SetInt(KeyPartColor + PartColors[g].key, d.partColors[g]);
             if (d.tune != null)
                 foreach (var t in d.tune)
                 {
@@ -198,6 +256,7 @@ namespace Stunt
             foreach (var k in new[] { KeyPaint, KeyHelmet, KeyJacket, "stunt.bestDistance", "stunt.bestTwelve", "stunt.bestCombo" })
                 PlayerPrefs.DeleteKey(k);
             foreach (var k in Tuning.EquipKeys()) PlayerPrefs.DeleteKey(k);
+            foreach (var g in PartColors) PlayerPrefs.DeleteKey(KeyPartColor + g.key);
             PlayerPrefs.Save();
         }
     }

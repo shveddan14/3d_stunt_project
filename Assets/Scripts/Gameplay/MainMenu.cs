@@ -21,7 +21,7 @@ namespace Stunt
         public FollowCamera followCam;
         public bool openOnStart = true;
 
-        enum Page { Main, Garage, Tuning, Settings, Help, Leaders, Account, Multi }
+        enum Page { Main, Garage, Tuning, Colors, Settings, Help, Leaders, Account, Multi }
         Page page;
         int sel;
         int garageSel;
@@ -130,8 +130,10 @@ namespace Stunt
                     if (enter) VehicleAction(garageSel);
                     else if (back) page = Page.Main;
                     else if (Pressed(kb, Key.T, Key.T) && Progress.VehicleUnlocked(garageSel)) page = Page.Tuning;
+                    else if (Pressed(kb, Key.C, Key.C) && Progress.VehicleUnlocked(garageSel)) page = Page.Colors;
                     break;
                 case Page.Tuning:
+                case Page.Colors:
                     if (back || enter) page = Page.Garage;
                     break;
                 case Page.Account:
@@ -311,6 +313,7 @@ namespace Stunt
                 case Page.Main: DrawMain(x, y, s); break;
                 case Page.Garage: DrawGarage(x, y, s); break;
                 case Page.Tuning: DrawTuning(x, y, s); break;
+                case Page.Colors: DrawPartColors(x, y, s); break;
                 case Page.Settings: DrawSettings(x, y, s); break;
                 case Page.Help: DrawHelp(x, y, s); break;
                 case Page.Leaders: DrawLeaders(x, y, s); break;
@@ -408,6 +411,9 @@ namespace Stunt
                 string tl = "Тюнінг двигуна ›";
                 var tr = new Rect(ar.xMax + 16 * s, ar.y + 10 * s, UiKit.PillWidth(tl, pillText, s), 44 * s);
                 if (UiKit.Pill(tr, tl, pillText, false)) page = Page.Tuning;
+                string cl = "Кольори деталей ›";
+                var cr = new Rect(tr.xMax + 12 * s, tr.y, UiKit.PillWidth(cl, pillText, s), 44 * s);
+                if (UiKit.Pill(cr, cl, pillText, false)) page = Page.Colors;
             }
             y += 92 * s;
 
@@ -420,7 +426,7 @@ namespace Stunt
             c = Progress.Jacket;
             if (Swatches(x, ref y, s, "Худі", Progress.Jackets, ref c)) { Progress.Jacket = c; if (cos) cos.Apply(); }
 
-            BackHint(x, y, s, "←→ транспорт     Enter — їхати / відкрити     T — тюнінг     Esc — назад");
+            BackHint(x, y, s, "←→ транспорт     Enter — їхати / відкрити     T — тюнінг     C — кольори     Esc — назад");
         }
 
         /// <summary>Тюнінг вибраного транспорту: двигун і стейджі (бензин) або мотор і контролер (електро).</summary>
@@ -482,6 +488,35 @@ namespace Stunt
             var back = new Rect(x, y + 6 * s, UiKit.PillWidth("‹ Гараж", pillText, s), 50 * s);
             if (UiKit.Pill(back, "‹ Гараж", pillText, false)) page = Page.Garage;
             GUI.Label(new Rect(back.xMax + 20 * s, back.y + 14 * s, 800 * s, 30 * s), "Клік — купити / встановити     Esc — назад у гараж", small);
+        }
+
+        /// <summary>Кольори окремих деталей (диски, вилка, пружина, сидіння) — лише ті, що є на вибраному транспорті.</summary>
+        void DrawPartColors(float x, float y, float s)
+        {
+            int v = garageSel;
+            var cos = bike.GetComponent<BikeCosmetics>();
+            UiKit.Chrome(new Rect(x, y, 760 * s, 84 * s), "Кольори деталей", itemBig, s);
+            y += 96 * s;
+            GUI.Label(new Rect(x + 4 * s, y, 760 * s, 40 * s), Progress.Vehicles[v].name, header);
+            y += 50 * s;
+            int shown = 0;
+            for (int g = 0; g < Progress.PartColors.Length; g++)
+            {
+                if (cos != null && !cos.HasPart(g, v)) continue;
+                var grp = Progress.PartColors[g];
+                int c = Progress.GetPartColor(g);
+                if (Swatches(x, ref y, s, grp.title, grp.colors, ref c)) { Progress.SetPartColor(g, c); if (cos) cos.Apply(); }
+                y -= 8 * s;
+                shown++;
+            }
+            if (shown == 0)
+            {
+                GUI.Label(new Rect(x + 4 * s, y, 760 * s, 40 * s), "На цьому транспорті нема деталей для фарбування.", bodyGrey);
+                y += 50 * s;
+            }
+            var back = new Rect(x, y + 6 * s, UiKit.PillWidth("‹ Гараж", pillText, s), 50 * s);
+            if (UiKit.Pill(back, "‹ Гараж", pillText, false)) page = Page.Garage;
+            GUI.Label(new Rect(back.xMax + 20 * s, back.y + 14 * s, 800 * s, 30 * s), "Клік — купити / вибрати колір (діє на всі байки)     Esc — назад", small);
         }
 
         /// <summary>Смужка характеристики: сіре — заводське, червоне — приріст від тюнінгу.</summary>

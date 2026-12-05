@@ -15,7 +15,7 @@ namespace Stunt.EditorTools
     {
         static Material frameMetal, chrome, rubber, seatMat, lensMat, batteryMat, engineMat, springMat, gloveMat, bootMat,
             guardMat, goggleMat, leafMat, barkMat, forkGold, rimAccent, sneakerMat, soleMat, webPrintMat, drawstringMat,
-            phoneMat, phoneScreenMat, beanieMat, backpackMat;
+            phoneMat, phoneScreenMat, beanieMat, backpackMat, rimPaint, springBlack;
 
         static void EnsureRealMaterials()
         {
@@ -45,6 +45,9 @@ namespace Stunt.EditorTools
             phoneScreenMat.SetColor("_EmissionColor", new Color(0.55f, 0.7f, 0.9f) * 0.9f);
             beanieMat = Mat("Beanie", new Color(0.05f, 0.05f, 0.055f), 0.1f);
             backpackMat = Mat("Backpack", new Color(0.06f, 0.06f, 0.065f), 0.3f);
+            // Окремі матеріали для деталей, які можна перефарбувати в гаражі (диски, пружина).
+            rimPaint = Mat("RimPaint", new Color(0.08f, 0.08f, 0.09f), 0.55f, 0.5f);
+            springBlack = Mat("ShockSpringBlack", new Color(0.06f, 0.06f, 0.065f), 0.6f, 0.4f);
             webPrintMat = WebPrintMaterial();
             leafMat = LeafMaterial();
             foreach (var m in new[] { frameMetal, chrome, rubber, seatMat, lensMat, batteryMat, engineMat, springMat, gloveMat, bootMat, guardMat, goggleMat })
@@ -293,7 +296,7 @@ namespace Stunt.EditorTools
                     kit.Add(Geo.Ellipsoid(d * (R - 0.004f), new Vector3(0.012f, 0.012f, 0.014f), 6, rot), rubber);
             }
             float rimR = R - tireMinor * 2f + 0.005f;
-            kit.Add(Geo.Torus(Vector3.zero, rimR, 0.013f, 40, 6, 1.7f), bikeDark);
+            kit.Add(Geo.Torus(Vector3.zero, rimR, 0.013f, 40, 6, 1.7f), rimPaint);
             if (accent != null) kit.Add(Geo.Torus(Vector3.zero, rimR - 0.012f, 0.004f, 40, 4, 1.2f), accent);
             kit.Add(Geo.Cylinder(new Vector3(-0.07f, 0f, 0f), new Vector3(0.07f, 0f, 0f), 0.038f, 16), hubM);
             for (int k = 0; k < spokes; k++)
@@ -331,7 +334,7 @@ namespace Stunt.EditorTools
             var kit = new MeshKit();
             float tm = R * 0.3f;
             kit.Add(Geo.Torus(Vector3.zero, R - tm, tm, 28, 10, 0.9f * width), rubber);
-            kit.Add(Geo.Cylinder(new Vector3(-0.025f * width, 0f, 0f), new Vector3(0.025f * width, 0f, 0f), R - tm * 1.4f, 20), batteryMat);
+            kit.Add(Geo.Cylinder(new Vector3(-0.025f * width, 0f, 0f), new Vector3(0.025f * width, 0f, 0f), R - tm * 1.4f, 20), rimPaint);
             kit.Add(Geo.Cylinder(new Vector3(-0.035f, 0f, 0f), new Vector3(0.035f, 0f, 0f), 0.02f, 10), chrome);
             kit.Attach(w, name);
             return w.transform;
@@ -508,7 +511,7 @@ namespace Stunt.EditorTools
             Vector3 shA = new Vector3(0f, 0.6f, -0.3f), shB = new Vector3(0f, 0.9f, -0.12f);
             kit.Add(Geo.Cylinder(shA, shB, 0.015f, 10), chrome);
             kit.Add(Geo.Cylinder(Vector3.Lerp(shA, shB, 0.78f), shB, 0.026f, 12), bikeDark);
-            kit.Add(Geo.Spring(Vector3.Lerp(shA, shB, 0.12f), Vector3.Lerp(shA, shB, 0.75f), 0.032f, 0.006f), style.stealth ? bikeDark : springMat);
+            kit.Add(Geo.Spring(Vector3.Lerp(shA, shB, 0.12f), Vector3.Lerp(shA, shB, 0.75f), 0.032f, 0.006f), style.stealth ? springBlack : springMat);
 
             kit.Attach(Part("Body", model, Vector3.zero), name + "_Body");
 

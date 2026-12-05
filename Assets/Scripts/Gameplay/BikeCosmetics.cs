@@ -28,6 +28,27 @@ namespace Stunt
         readonly Dictionary<Material, Material> copies = new Dictionary<Material, Material>();
         readonly List<(Material mat, Color stock)> paint = new List<(Material, Color)>();
         readonly List<Material> helmet = new List<Material>(), jacket = new List<Material>();
+        // Деталі, що фарбуються окремо (диски, вилка, пружина, сидіння): копія матеріалу і заводський колір.
+        readonly List<(Material mat, Color stock)>[] parts = NewPartLists();
+        // Які деталі є на якому транспорті (щоб у гаражі показувати лише наявні).
+        readonly HashSet<(int group, int vehicle)> present = new HashSet<(int, int)>();
+
+        static List<(Material, Color)>[] NewPartLists()
+        {
+            var a = new List<(Material, Color)>[Progress.PartColors.Length];
+            for (int i = 0; i < a.Length; i++) a[i] = new List<(Material, Color)>();
+            return a;
+        }
+
+        static int PartGroup(string matName)
+        {
+            for (int g = 0; g < Progress.PartColors.Length; g++)
+                if (Progress.PartColors[g].Matches(matName)) return g;
+            return -1;
+        }
+
+        /// <summary>Чи є деталь group на транспорті vehicle.</summary>
+        public bool HasPart(int group, int vehicle) => present.Contains((group, vehicle));
 
         void Start()
         {
@@ -43,12 +64,14 @@ namespace Stunt
                     bool isPaint = IsPaint(n);
                     bool isHelmet = n == "Helmet";
                     bool isJacket = n == "RiderJacket";
-                    if (!isPaint && !isHelmet && !isJacket) continue;
+                    int part = PartGroup(n);
+                    if (!isPaint && !isHelmet && !isJacket && part < 0) continue;
                     if (!copies.TryGetValue(src, out var copy))
                     {
                         copy = new Material(src) { name = n + " (колір)" };
                         copies[src] = copy;
-                        if (isPaint) { paint.Add((copy, src.GetColor(BaseColor))); Stock[n] = src.GetColor(BaseColor); }
+                        if (part >= 0) parts[part].Add((copy, src.GetColor(BaseColor)));
+                        else if (isPaint) { paint.Add((copy, src.GetColor(BaseColor))); Stock[n] = src.GetColor(BaseColor); }
                         else if (isHelmet) helmet.Add(copy);
                         else jacket.Add(copy);
                     }
@@ -57,6 +80,19 @@ namespace Stunt
                 }
                 if (changed) r.sharedMaterials = mats;
             }
+            var bike = GetComponent<WheelieBike>();
+            if (bike.vehicles != null)
+                for (int v = 0; v < bike.vehicles.Length; v++)
+                {
+                    if (bike.vehicles[v].visual == null) continue;
+                    foreach (var r in bike.vehicles[v].visual.GetComponentsInChildren<Renderer>(true))
+                        foreach (var m in r.sharedMaterials)
+                            if (m != null)
+                            {
+                                int g = PartGroup(m.name.Replace(" (колір)", ""));
+                                if (g >= 0) present.Add((g, v));
+                            }
+                }
             Apply();
         }
 
@@ -67,6 +103,12 @@ namespace Stunt
             foreach (var (mat, stock) in paint) mat.SetColor(BaseColor, Progress.Paint == 0 ? stock : p.color);
             foreach (var m in helmet) m.SetColor(BaseColor, Progress.Helmets[Progress.Helmet].color);
             foreach (var m in jacket) m.SetColor(BaseColor, Progress.Jackets[Progress.Jacket].color);
+            for (int g = 0; g < parts.Length; g++)
+            {
+                int sel = Progress.GetPartColor(g);
+                Color c = Progress.PartColors[g].colors[sel].color;
+                foreach (var (mat, stock) in parts[g]) mat.SetColor(BaseColor, sel == 0 ? stock : c);
+            }
         }
 
         void OnDestroy()

@@ -16,6 +16,7 @@ MonoBehaviour:
   alwaysStanding: 1
   engineKind: 0
   motorPitch: 1.25
+  revScale: 1
   engineVolume: 0.55
   hasClutch: 0
   clutchControl: 1
