@@ -25,7 +25,7 @@ namespace Stunt
         AudioSource source;
 
         // Параметри для аудіопотоку (пишуться в Update).
-        volatile float pRpm01, pThrottle, pSpeed01, pSpeed, pSkid, pVolume, pPitch;
+        volatile float pRpm01, pThrottle, pSpeed01, pSpeed, pSkid, pVolume, pPitch, pRev = 1f;
         volatile int pKind;
         volatile bool pOn;
         float rpmSmooth, skidSmooth;
@@ -90,6 +90,7 @@ namespace Stunt
             pSkid = skidSmooth;
             pVolume = masterVolume * GameSettings.EngineVolume / 0.8f * p.engineVolume;
             pPitch = p.motorPitch;
+            pRev = p.revScale;
             pOn = true;
         }
 
@@ -124,7 +125,7 @@ namespace Stunt
                 float y;
                 if (petrol)
                 {
-                    float rpm = Mathf.Lerp(idleRpm, maxRpm, rpmA);
+                    float rpm = Mathf.Lerp(idleRpm, maxRpm, rpmA) * pRev;
                     firePhase += rpm / 120f / sr; // 4-тактний: спалах кожні 2 оберти
                     if (firePhase >= 1.0)
                     {

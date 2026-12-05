@@ -208,6 +208,18 @@ namespace Stunt
             if (n > 0) SelectVehicle(Mathf.Clamp(start, 0, n - 1));
         }
 
+        VehicleProfile tunedProfile;
+
+        /// <summary>Перечитати встановлені деталі тюнінгу для поточного транспорту (після покупки в гаражі).</summary>
+        public void RefreshTuning()
+        {
+            if (vehicles == null || CurrentVehicle < 0 || CurrentVehicle >= vehicles.Length) return;
+            if (tunedProfile != null) Destroy(tunedProfile);
+            tunedProfile = Tuning.Build(vehicles[CurrentVehicle].profile, CurrentVehicle);
+            profile = tunedProfile != null ? tunedProfile : vehicles[CurrentVehicle].profile;
+            VehicleChanged?.Invoke();
+        }
+
         /// <summary>Вмикає модель і налаштування транспорту i.</summary>
         void SelectVehicle(int i)
         {
@@ -216,7 +228,9 @@ namespace Stunt
                 if (vehicles[j].visual != null) vehicles[j].visual.gameObject.SetActive(j == i);
 
             var slot = vehicles[i];
-            profile = slot.profile;
+            if (tunedProfile != null) Destroy(tunedProfile);
+            tunedProfile = Tuning.Build(slot.profile, i);
+            profile = tunedProfile != null ? tunedProfile : slot.profile;
             var v = slot.visual;
             rearWheel = v.rearWheel;
             frontWheel = v.frontWheel;

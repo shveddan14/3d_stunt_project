@@ -21,7 +21,7 @@ namespace Stunt
         public FollowCamera followCam;
         public bool openOnStart = true;
 
-        enum Page { Main, Garage, Settings, Help, Leaders, Account, Multi }
+        enum Page { Main, Garage, Tuning, Settings, Help, Leaders, Account, Multi }
         Page page;
         int sel;
         int garageSel;
@@ -129,6 +129,10 @@ namespace Stunt
                     }
                     if (enter) VehicleAction(garageSel);
                     else if (back) page = Page.Main;
+                    else if (Pressed(kb, Key.T, Key.T) && Progress.VehicleUnlocked(garageSel)) page = Page.Tuning;
+                    break;
+                case Page.Tuning:
+                    if (back || enter) page = Page.Garage;
                     break;
                 case Page.Account:
                 case Page.Multi:
@@ -306,6 +310,7 @@ namespace Stunt
             {
                 case Page.Main: DrawMain(x, y, s); break;
                 case Page.Garage: DrawGarage(x, y, s); break;
+                case Page.Tuning: DrawTuning(x, y, s); break;
                 case Page.Settings: DrawSettings(x, y, s); break;
                 case Page.Help: DrawHelp(x, y, s); break;
                 case Page.Leaders: DrawLeaders(x, y, s); break;
@@ -398,6 +403,12 @@ namespace Stunt
             hs.normal.textColor = !unlocked && need <= 0 ? new Color(0.1f, 0.08f, 0.02f) : Color.white;
             GUI.Label(ar, action, hs);
             if (GUI.Button(ar, GUIContent.none, GUIStyle.none)) VehicleAction(garageSel);
+            if (unlocked)
+            {
+                string tl = "Тюнінг двигуна ›";
+                var tr = new Rect(ar.xMax + 16 * s, ar.y + 10 * s, UiKit.PillWidth(tl, pillText, s), 44 * s);
+                if (UiKit.Pill(tr, tl, pillText, false)) page = Page.Tuning;
+            }
             y += 92 * s;
 
             // Кольори.
@@ -409,7 +420,81 @@ namespace Stunt
             c = Progress.Jacket;
             if (Swatches(x, ref y, s, "Худі", Progress.Jackets, ref c)) { Progress.Jacket = c; if (cos) cos.Apply(); }
 
-            BackHint(x, y, s, "←→ транспорт     Enter — їхати / відкрити     Esc — назад");
+            BackHint(x, y, s, "←→ транспорт     Enter — їхати / відкрити     T — тюнінг     Esc — назад");
+        }
+
+        /// <summary>Тюнінг вибраного транспорту: двигун і стейджі (бензин) або мотор і контролер (електро).</summary>
+        void DrawTuning(float x, float y, float s)
+        {
+            int v = garageSel;
+            var veh = Progress.Vehicles[v];
+            var baseProfile = bike.vehicles != null && v < bike.vehicles.Length ? bike.vehicles[v].profile : bike.profile;
+            UiKit.Chrome(new Rect(x, y, 760 * s, 84 * s), "Тюнінг", itemBig, s);
+            y += 96 * s;
+            bool petrol = baseProfile.engineKind == EngineKind.Petrol;
+            GUI.Label(new Rect(x + 4 * s, y, 760 * s, 40 * s), veh.name + (petrol ? " · бензин" : " · електро"), header);
+            y += 50 * s;
+
+            // Характеристики: заводські → з тюнінгом.
+            Tuning.Combine(baseProfile.engineKind, v, out float pw, out float tp, out float pu, out _, out _);
+            float topK = baseProfile.maxSpeedKmh * tp;
+            StatBar(x, ref y, s, "Макс. швидкість", baseProfile.maxSpeedKmh, topK, 130f, $"{topK:0} км/год");
+            StatBar(x, ref y, s, "Тяга / розгін", baseProfile.maxAccel, baseProfile.maxAccel * pw, 16f, $"+{(pw - 1f) * 100f:0}%");
+            StatBar(x, ref y, s, "Ривок колеса", baseProfile.popImpulse, baseProfile.popImpulse * pu, 220f, $"+{(pu - 1f) * 100f:0}%");
+            y += 14 * s;
+
+            var groups = Tuning.GroupsFor(baseProfile.engineKind);
+            for (int gi = 0; gi < groups.Length; gi++)
+            {
+                var g = groups[gi];
+                GUI.Label(new Rect(x + 4 * s, y, 500 * s, 36 * s), g.title, header);
+                y += 42 * s;
+                int eq = Tuning.Equipped(g, v);
+                float px = x;
+                int hover = -1;
+                for (int i = 0; i < g.parts.Length; i++)
+                {
+                    var part = g.parts[i];
+                    bool owned = Tuning.Owned(part, g, v);
+                    int pr = Tuning.Price(part, v);
+                    string label = owned ? part.name : $"{part.name} · {pr}";
+                    float w = UiKit.PillWidth(label, pillText, s);
+                    var r = new Rect(px, y, w, 44 * s);
+                    if (r.Contains(Event.current.mousePosition)) hover = i;
+                    if (UiKit.Pill(r, label, pillText, eq == i, !owned))
+                    {
+                        if (owned) Tuning.Equip(g, v, i);
+                        else if (Progress.TryUnlock(Tuning.Item(part, g, v)))
+                        {
+                            Tuning.Equip(g, v, i);
+                            Toast($"Встановлено: {g.title.ToLower()} «{part.name}»!", true);
+                        }
+                        else { Toast($"«{part.name}»: треба ще {pr - Progress.Credits} балів", false); continue; }
+                        if (v == bike.CurrentVehicle) bike.RefreshTuning();
+                    }
+                    px += w + 12 * s;
+                }
+                y += 52 * s;
+                GUI.Label(new Rect(x + 4 * s, y, 760 * s, 56 * s), g.parts[hover >= 0 ? hover : eq].info, bodyGrey);
+                y += 56 * s;
+            }
+
+            var back = new Rect(x, y + 6 * s, UiKit.PillWidth("‹ Гараж", pillText, s), 50 * s);
+            if (UiKit.Pill(back, "‹ Гараж", pillText, false)) page = Page.Garage;
+            GUI.Label(new Rect(back.xMax + 20 * s, back.y + 14 * s, 800 * s, 30 * s), "Клік — купити / встановити     Esc — назад у гараж", small);
+        }
+
+        /// <summary>Смужка характеристики: сіре — заводське, червоне — приріст від тюнінгу.</summary>
+        void StatBar(float x, ref float y, float s, string label, float stock, float tuned, float max, string value)
+        {
+            GUI.Label(new Rect(x + 4 * s, y, 260 * s, 30 * s), label, bodyGrey);
+            float bx = x + 270 * s, bw = 380 * s, bh = 12 * s, by = y + 10 * s;
+            UiKit.PillFill(new Rect(bx, by, bw, bh), new Color(1f, 1f, 1f, 0.12f));
+            float t = Mathf.Clamp01(tuned / max), st = Mathf.Clamp01(stock / max);
+            UiKit.PillFill(new Rect(bx, by, Mathf.Max(bh, bw * t), bh), UiKit.Red);
+            UiKit.PillFill(new Rect(bx, by, Mathf.Max(bh, bw * st), bh), new Color(0.85f, 0.85f, 0.87f));
+            GUI.Label(new Rect(bx + bw + 16 * s, y, 200 * s, 30 * s), value, bodyGrey);
+            y += 36 * s;
         }
 
         /// <summary>Ряд круглих кольорів. Клік по відкритому — вибрати, по закритому — купити.</summary>

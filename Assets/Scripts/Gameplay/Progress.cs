@@ -137,12 +137,15 @@ namespace Stunt
             public int paint, helmet, jacket;
             public float bestDistance, bestTwelve;
             public int bestCombo;
+            /// <summary>Встановлені деталі тюнінгу: «ключ=номер».</summary>
+            public System.Collections.Generic.List<string> tune = new System.Collections.Generic.List<string>();
         }
 
         static System.Collections.Generic.IEnumerable<ShopItem> AllItems()
         {
             foreach (var group in new[] { Vehicles, Places, Paints, Helmets, Jackets })
                 foreach (var it in group) yield return it;
+            foreach (var it in Tuning.AllItems()) yield return it;
         }
 
         /// <summary>Весь прогрес гравця одним JSON (для хмари).</summary>
@@ -158,6 +161,8 @@ namespace Stunt
             };
             foreach (var it in AllItems())
                 if (it.price > 0 && IsUnlocked(it)) d.unlocks.Add(it.id);
+            foreach (var k in Tuning.EquipKeys())
+                if (PlayerPrefs.HasKey(k)) d.tune.Add(k + "=" + PlayerPrefs.GetInt(k));
             return JsonUtility.ToJson(d);
         }
 
@@ -176,6 +181,12 @@ namespace Stunt
             PlayerPrefs.SetFloat("stunt.bestDistance", d.bestDistance);
             PlayerPrefs.SetFloat("stunt.bestTwelve", d.bestTwelve);
             PlayerPrefs.SetInt("stunt.bestCombo", d.bestCombo);
+            if (d.tune != null)
+                foreach (var t in d.tune)
+                {
+                    int eq = t.LastIndexOf('=');
+                    if (eq > 0 && int.TryParse(t.Substring(eq + 1), out int v)) PlayerPrefs.SetInt(t.Substring(0, eq), v);
+                }
             PlayerPrefs.Save();
         }
 
@@ -186,6 +197,7 @@ namespace Stunt
             foreach (var it in AllItems()) PlayerPrefs.DeleteKey(KeyUnlock + it.id);
             foreach (var k in new[] { KeyPaint, KeyHelmet, KeyJacket, "stunt.bestDistance", "stunt.bestTwelve", "stunt.bestCombo" })
                 PlayerPrefs.DeleteKey(k);
+            foreach (var k in Tuning.EquipKeys()) PlayerPrefs.DeleteKey(k);
             PlayerPrefs.Save();
         }
     }

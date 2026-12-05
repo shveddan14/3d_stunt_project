@@ -19,6 +19,8 @@ namespace Stunt
         public EngineKind engineKind = EngineKind.Electric;
         [Tooltip("Висота виття електромотора (1 — електробайк; більше — тонший звук).")]
         public float motorPitch = 1f;
+        [Tooltip("Множник обертів бензинового двигуна для звуку (тюнінг; більше — вищий звук).")]
+        public float revScale = 1f;
         [Range(0f, 1f)] public float engineVolume = 0.7f;
 
         [Header("Трансмісія (пітбайк)")]
