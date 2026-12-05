@@ -340,6 +340,15 @@ namespace Stunt.EditorTools
             return w.transform;
         }
 
+        /// <summary>Анімація керма: деталь steer повертається навколо осі (у просторі батька), руки тягнуться за ручками.</summary>
+        static void AddSteer(VehicleVisual visual, Transform steer, Vector3 axis, float maxAngle)
+        {
+            var sa = visual.gameObject.AddComponent<SteerAnimator>();
+            sa.steer = steer;
+            sa.axis = axis.normalized;
+            sa.maxAngle = maxAngle;
+        }
+
         // ================================================================ Мотоцикли
 
         /// <summary>Як виглядає конкретна модель мотоцикла.</summary>
@@ -371,10 +380,14 @@ namespace Stunt.EditorTools
             var frameM = style.frame ?? frameMetal;
 
             var rearWheel = MotoWheel("RearWheel", model, new Vector3(0f, R, -half), R, bikeDark, false, 32, style.stealth);
-            var frontWheel = MotoWheel("FrontWheel", model, new Vector3(0f, R, half), R, style.caliper ?? forkGold, true, 32, style.stealth);
-
             var kit = new MeshKit();
             Vector3 headTop = new Vector3(0f, 1.06f, 0.27f), headBot = new Vector3(0f, 0.88f, 0.33f);
+            // Кермування: вилка, кермо, фара, переднє крило й колесо — окрема деталь, що повертається
+            // навколо осі рульової колонки (SteerAnimator).
+            var steerGo = Part("Steer", model, headTop);
+            var steerKit = new MeshKit();
+            var so = Geo.Offset(headTop);
+            var frontWheel = MotoWheel("FrontWheel", steerGo.transform, new Vector3(0f, R, half) - headTop, R, style.caliper ?? forkGold, true, 32, style.stealth);
             kit.Add(Geo.Cylinder(headBot, headTop, 0.038f, 14), frameM);
 
             if (petrol)
@@ -484,28 +497,28 @@ namespace Stunt.EditorTools
                 float a = Mathf.Lerp(f0, f1, i / 12f) * Mathf.Deg2Rad;
                 fender.Add(new Vector2(half + Mathf.Cos(a) * (R + 0.045f), R + Mathf.Sin(a) * (R + 0.045f)));
             }
-            kit.Add(Geo.Extrude(fender, 0.07f, 0.008f, y => Mathf.Clamp01((y - (R + 0.3f)) * 3f) * 0.012f), bodyMat);
+            steerKit.Add(Geo.Extrude(fender, 0.07f, 0.008f, y => Mathf.Clamp01((y - (R + 0.3f)) * 3f) * 0.012f), so, bodyMat);
 
             // Перевернута вилка: товсті верхні труби (золото/хром), тонкі чорні ноги, траверси.
             foreach (int s in new[] { -1, 1 })
             {
                 Vector3 top = new Vector3(s * 0.085f, 1.06f, 0.285f), axle = new Vector3(s * 0.085f, R, half);
-                kit.Add(Geo.Cylinder(top, Vector3.Lerp(top, axle, 0.58f), 0.036f, 14), style.fork ?? chrome);
-                kit.Add(Geo.Cylinder(Vector3.Lerp(top, axle, 0.5f), axle + Vector3.up * 0.03f, 0.023f, 12), bikeDark);
-                kit.Add(Geo.Ellipsoid(axle, new Vector3(0.022f, 0.05f, 0.038f), 8), bikeDark);
-                kit.Add(Geo.Cylinder(new Vector3(s * 0.22f, 1.155f, 0.345f), new Vector3(s * 0.3f, 1.145f, 0.425f), 0.005f, 5), engineMat); // важіль
-                kit.Add(Geo.Cylinder(new Vector3(s * 0.27f, 1.165f, 0.36f), new Vector3(s * 0.38f, 1.17f, 0.37f), 0.019f, 10), rubber);
-                kit.Add(Geo.Cylinder(new Vector3(s * 0.05f, 1.075f, 0.29f), new Vector3(s * 0.05f, 1.13f, 0.31f), 0.014f, 8), bikeDark); // стійки керма
+                steerKit.Add(Geo.Cylinder(top, Vector3.Lerp(top, axle, 0.58f), 0.036f, 14), so, style.fork ?? chrome);
+                steerKit.Add(Geo.Cylinder(Vector3.Lerp(top, axle, 0.5f), axle + Vector3.up * 0.03f, 0.023f, 12), so, bikeDark);
+                steerKit.Add(Geo.Ellipsoid(axle, new Vector3(0.022f, 0.05f, 0.038f), 8), so, bikeDark);
+                steerKit.Add(Geo.Cylinder(new Vector3(s * 0.22f, 1.155f, 0.345f), new Vector3(s * 0.3f, 1.145f, 0.425f), 0.005f, 5), so, engineMat); // важіль
+                steerKit.Add(Geo.Cylinder(new Vector3(s * 0.27f, 1.165f, 0.36f), new Vector3(s * 0.38f, 1.17f, 0.37f), 0.019f, 10), so, rubber);
+                steerKit.Add(Geo.Cylinder(new Vector3(s * 0.05f, 1.075f, 0.29f), new Vector3(s * 0.05f, 1.13f, 0.31f), 0.014f, 8), so, bikeDark); // стійки керма
             }
-            kit.Add(Geo.Extrude(Geo.RoundRect(0.22f, 1.04f, 0.35f, 1.075f, 0.015f), 0.13f, 0.006f), bikeDark);   // верхня траверса
-            kit.Add(Geo.Extrude(Geo.RoundRect(0.26f, 0.88f, 0.39f, 0.915f, 0.015f), 0.125f, 0.006f), bikeDark);  // нижня траверса
-            kit.Add(Geo.Tube(new[] { new Vector3(-0.38f, 1.17f, 0.37f), new Vector3(-0.2f, 1.145f, 0.335f), new Vector3(0f, 1.135f, 0.32f),
-                new Vector3(0.2f, 1.145f, 0.335f), new Vector3(0.38f, 1.17f, 0.37f) }, new[] { 0.011f, 0.012f, 0.014f, 0.012f, 0.011f }, 8), bikeDark);
-            kit.Add(Geo.Extrude(Geo.RoundRect(0.28f, 1.15f, 0.34f, 1.19f, 0.008f), 0.04f, 0.004f), bikeDark); // дисплей
+            steerKit.Add(Geo.Extrude(Geo.RoundRect(0.22f, 1.04f, 0.35f, 1.075f, 0.015f), 0.13f, 0.006f), so, bikeDark);   // верхня траверса
+            steerKit.Add(Geo.Extrude(Geo.RoundRect(0.26f, 0.88f, 0.39f, 0.915f, 0.015f), 0.125f, 0.006f), so, bikeDark);  // нижня траверса
+            steerKit.Add(Geo.Tube(new[] { new Vector3(-0.38f, 1.17f, 0.37f), new Vector3(-0.2f, 1.145f, 0.335f), new Vector3(0f, 1.135f, 0.32f),
+                new Vector3(0.2f, 1.145f, 0.335f), new Vector3(0.38f, 1.17f, 0.37f) }, new[] { 0.011f, 0.012f, 0.014f, 0.012f, 0.011f }, 8), so, bikeDark);
+            steerKit.Add(Geo.Extrude(Geo.RoundRect(0.28f, 1.15f, 0.34f, 1.19f, 0.008f), 0.04f, 0.004f), so, bikeDark); // дисплей
             // Передня «номерна» панель з фарою.
             var plate = new List<Vector2> { new Vector2(0.39f, 1.1f), new Vector2(0.47f, 0.99f), new Vector2(0.45f, 0.82f), new Vector2(0.37f, 0.85f) };
-            kit.Add(Geo.Extrude(plate, 0.1f, 0.012f, y => Mathf.Clamp01((y - 1.0f) * 5f) * 0.03f), bodyMat);
-            kit.Add(Geo.Ellipsoid(new Vector3(0f, 0.95f, 0.47f), new Vector3(0.048f, 0.034f, 0.02f), 14), lensMat);
+            steerKit.Add(Geo.Extrude(plate, 0.1f, 0.012f, y => Mathf.Clamp01((y - 1.0f) * 5f) * 0.03f), so, bodyMat);
+            steerKit.Add(Geo.Ellipsoid(new Vector3(0f, 0.95f, 0.47f), new Vector3(0.048f, 0.034f, 0.02f), 14), so, lensMat);
 
             // Задній амортизатор з пружиною.
             Vector3 shA = new Vector3(0f, 0.6f, -0.3f), shB = new Vector3(0f, 0.9f, -0.12f);
@@ -514,6 +527,7 @@ namespace Stunt.EditorTools
             kit.Add(Geo.Spring(Vector3.Lerp(shA, shB, 0.12f), Vector3.Lerp(shA, shB, 0.75f), 0.032f, 0.006f), style.stealth ? springBlack : springMat);
 
             kit.Attach(Part("Body", model, Vector3.zero), name + "_Body");
+            steerKit.Attach(steerGo, name + "_Steer");
 
             // Вершник сидить.
             var rider = Empty("Rider", model, Vector3.zero);
@@ -533,6 +547,7 @@ namespace Stunt.EditorTools
             visual.rider = rider;
             visual.riderBody = body;
             visual.burnoutSmoke = BuildSmoke(model, new Vector3(0f, 0.15f, -half - 0.15f));
+            AddSteer(visual, steerGo.transform, headTop - headBot, 34f);
 
             var scrape = visual.gameObject.AddComponent<TailScrape>();
             scrape.tail = tailGo.transform;
@@ -641,9 +656,14 @@ namespace Stunt.EditorTools
 
             float ww = dual ? 1.7f : 1f, dw = dual ? 1.25f : 1f;
             var rearWheel = ScooterWheel("RearWheel", model, new Vector3(0f, R, -half), R, ww);
-            var frontWheel = ScooterWheel("FrontWheel", model, new Vector3(0f, R, half), R, ww);
-
             var kit = new MeshKit();
+            Vector3 barTop = new Vector3(0f, 1.05f, half - 0.08f);
+            Vector3 neck = new Vector3(0f, R + 0.12f, half - 0.03f);
+            // Кермова стійка з кермом, вилкою і переднім колесом повертається навколо своєї осі.
+            var steerGo = Part("Steer", model, neck);
+            var steerKit = new MeshKit();
+            var so = Geo.Offset(neck);
+            var frontWheel = ScooterWheel("FrontWheel", steerGo.transform, new Vector3(0f, R, half) - neck, R, ww);
             kit.Add(Geo.Extrude(Geo.RoundRect(-half + 0.08f, R + 0.01f, half - 0.12f, R + 0.07f, 0.03f), 0.085f * dw, 0.015f), bodyMat);
             kit.Add(Geo.Extrude(Geo.RoundRect(-half + 0.12f, R + 0.07f, half - 0.16f, R + 0.078f, 0.004f), 0.075f * dw, 0.003f), rubber);
             var fender = new List<Vector2>();
@@ -659,32 +679,31 @@ namespace Stunt.EditorTools
             }
             kit.Add(Geo.Extrude(fender, 0.04f * ww, 0.004f), bodyMat);
             // Стійка: від передньої вилки до керма, шарнир складання, кермо, ручки, дисплей, фара.
-            Vector3 barTop = new Vector3(0f, 1.05f, half - 0.08f);
-            Vector3 neck = new Vector3(0f, R + 0.12f, half - 0.03f);
             kit.Add(Geo.Tube(new[] { new Vector3(0f, R + 0.06f, half - 0.16f), neck }, new[] { 0.025f, 0.025f }, 10), batteryMat);
-            kit.Add(Geo.Cylinder(neck, barTop, dual ? 0.028f : 0.021f, 14), bodyMat);
-            kit.Add(Geo.Ellipsoid(Vector3.Lerp(neck, barTop, 0.12f), new Vector3(0.035f, 0.04f, 0.035f), 10), batteryMat);
+            steerKit.Add(Geo.Cylinder(neck, barTop, dual ? 0.028f : 0.021f, 14), so, bodyMat);
+            steerKit.Add(Geo.Ellipsoid(Vector3.Lerp(neck, barTop, 0.12f), new Vector3(0.035f, 0.04f, 0.035f), 10), so, batteryMat);
             foreach (int s in new[] { -1, 1 })
             {
-                kit.Add(Geo.Cylinder(new Vector3(s * 0.03f, R, half), neck + new Vector3(s * 0.03f, 0f, 0f), 0.012f, 8), batteryMat);
-                kit.Add(Geo.Cylinder(barTop + new Vector3(s * 0.19f, 0f, 0f), barTop + new Vector3(s * 0.28f, 0f, 0f), 0.017f, 10), rubber);
+                steerKit.Add(Geo.Cylinder(new Vector3(s * 0.03f, R, half), neck + new Vector3(s * 0.03f, 0f, 0f), 0.012f, 8), so, batteryMat);
+                steerKit.Add(Geo.Cylinder(barTop + new Vector3(s * 0.19f, 0f, 0f), barTop + new Vector3(s * 0.28f, 0f, 0f), 0.017f, 10), so, rubber);
             }
-            kit.Add(Geo.Cylinder(barTop + new Vector3(-0.27f, 0f, 0f), barTop + new Vector3(0.27f, 0f, 0f), 0.012f, 8), batteryMat);
-            kit.Add(Geo.Extrude(Geo.RoundRect(barTop.z - 0.04f, barTop.y + 0.01f, barTop.z + 0.04f, barTop.y + 0.03f, 0.008f), 0.045f, 0.004f), bikeDark);
-            kit.Add(Geo.Ellipsoid(Vector3.Lerp(neck, barTop, 0.75f) + new Vector3(0f, 0f, 0.028f), new Vector3(0.025f, 0.018f, 0.012f), 10), lensMat);
+            steerKit.Add(Geo.Cylinder(barTop + new Vector3(-0.27f, 0f, 0f), barTop + new Vector3(0.27f, 0f, 0f), 0.012f, 8), so, batteryMat);
+            steerKit.Add(Geo.Extrude(Geo.RoundRect(barTop.z - 0.04f, barTop.y + 0.01f, barTop.z + 0.04f, barTop.y + 0.03f, 0.008f), 0.045f, 0.004f), so, bikeDark);
+            steerKit.Add(Geo.Ellipsoid(Vector3.Lerp(neck, barTop, 0.75f) + new Vector3(0f, 0f, 0.028f), new Vector3(0.025f, 0.018f, 0.012f), 10), so, lensMat);
             if (dual)
             {
                 // Двомоторний: пружинна підвіска на обох колесах, широке кермо з фарами.
                 foreach (int s in new[] { -1, 1 })
                 {
-                    kit.Add(Geo.Spring(new Vector3(s * 0.05f, R + 0.02f, half - 0.02f), neck + new Vector3(s * 0.05f, -0.02f, 0f), 0.018f, 0.004f, 6), springMat);
+                    steerKit.Add(Geo.Spring(new Vector3(s * 0.05f, R + 0.02f, half - 0.02f), neck + new Vector3(s * 0.05f, -0.02f, 0f), 0.018f, 0.004f, 6), so, springMat);
                     kit.Add(Geo.Spring(new Vector3(s * 0.05f, R + 0.02f, -half + 0.02f), new Vector3(s * 0.05f, R + 0.1f, -half + 0.16f), 0.018f, 0.004f, 5), springMat);
-                    kit.Add(Geo.Ellipsoid(barTop + new Vector3(s * 0.12f, -0.06f, 0.03f), new Vector3(0.022f, 0.018f, 0.012f), 10), lensMat);
+                    steerKit.Add(Geo.Ellipsoid(barTop + new Vector3(s * 0.12f, -0.06f, 0.03f), new Vector3(0.022f, 0.018f, 0.012f), 10), so, lensMat);
                 }
-                kit.Add(Geo.Cylinder(new Vector3(-0.05f, R, half), new Vector3(0.05f, R, half), 0.05f, 16), batteryMat); // мотор у колесі
+                steerKit.Add(Geo.Cylinder(new Vector3(-0.05f, R, half), new Vector3(0.05f, R, half), 0.05f, 16), so, batteryMat); // мотор у колесі
                 kit.Add(Geo.Cylinder(new Vector3(-0.05f, R, -half), new Vector3(0.05f, R, -half), 0.05f, 16), batteryMat);
             }
             kit.Attach(Part("Body", model, Vector3.zero), name + "_Body");
+            steerKit.Attach(steerGo, name + "_Steer");
 
             // Вершник стоїть на деці.
             var rider = Empty("Rider", model, Vector3.zero);
@@ -705,6 +724,7 @@ namespace Stunt.EditorTools
             visual.rider = rider;
             visual.riderBody = body;
             visual.burnoutSmoke = BuildSmoke(model, new Vector3(0f, 0.06f, -half - 0.1f));
+            AddSteer(visual, steerGo.transform, barTop - neck, 38f);
             return visual;
         }
 
