@@ -272,17 +272,6 @@ namespace Stunt
                 }
             }
 
-            // Тролейбус гравця — як машина попереду.
-            foreach (var pb in PlayerBus.All)
-            {
-                Vector3 rel = pb.transform.position - pos;
-                float ahead = Vector3.Dot(rel, fwd);
-                if (ahead <= 0f || ahead > 32f) continue;
-                if (Mathf.Abs(Vector3.Dot(rel, transform.right)) > 2.8f) continue;
-                float gap = ahead - (length + pb.length) * 0.5f - 2f;
-                target = Mathf.Min(target, StopSpeed(gap));
-            }
-
             // Пішоходи на дорозі (на зебрі або збиті) — пропускаємо.
             foreach (var ped in sys.pedestrians)
             {

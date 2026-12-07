@@ -316,11 +316,12 @@ namespace Stunt
         {
             int gained = Mathf.RoundToInt(ComboPoints * Multiplier);
             TotalScore += gained;
-            // За трюки — досвід майстерності, а не гроші.
+            // За трюки — гроші і досвід майстерності.
+            Progress.AddCredits(gained);
             int levels = StuntSkill.AddXp(gained);
             string text = Multiplier > 1
-                ? $"Комбо ×{Multiplier}: +{gained} досвіду\n{ChainText}"
-                : $"{ChainText}: +{gained} досвіду";
+                ? $"Комбо ×{Multiplier}: +{Progress.Money(gained)}\n{ChainText}"
+                : $"{ChainText}: +{Progress.Money(gained)}";
             if (levels > 0)
             {
                 text += $"\nМАЙСТЕРНІСТЬ — РІВЕНЬ {StuntSkill.Level}!";

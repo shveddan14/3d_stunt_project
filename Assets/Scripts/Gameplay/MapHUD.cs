@@ -185,18 +185,6 @@ namespace Stunt
                     GUI.Label(lr, text, st);
                 }
 
-            // Депо — тут робота водієм тролейбуса (автобуса).
-            foreach (var bus in PlayerBus.All)
-            {
-                Vector2 p = ToScreen(bus.DepotPosition);
-                string text = $"Депо · {(bus.trolley ? "тролейбус" : "автобус")} №{bus.routeNumber}";
-                float w = UiKit.PillWidth(text, label, s);
-                var lr = new Rect(p.x - w * 0.5f, p.y - 17 * s, w, 34 * s);
-                UiKit.PillFill(lr, new Color(0.05f, 0.3f, 0.12f, 0.8f));
-                UiKit.PillOutline(lr, new Color(0.4f, 1f, 0.5f, 0.6f));
-                GUI.Label(lr, text, label);
-            }
-
             // Інші гравці.
             foreach (var p in NetRider.All)
             {

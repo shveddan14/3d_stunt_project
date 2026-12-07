@@ -92,7 +92,6 @@ namespace Stunt
 
         void OnGUI()
         {
-            if (PlayerBus.Driving != null) return; // за кермом тролейбуса — свій екран
             if (bike == null || scoring == null || MainMenu.IsOpen || MapHUD.BigOpen) return;
             float s = Mathf.Max(0.6f, Screen.height / 1080f);
             if (!Mathf.Approximately(s, lastScale) || scoreNum == null) BuildStyles(s);
