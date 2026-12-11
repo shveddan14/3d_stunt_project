@@ -37,7 +37,7 @@ namespace Stunt
         float fireEnv, whinePhase1, pwmPhase, screechPhase, wobble;
         float windLp, windLp2, tireLp, outLp;
         float rpmA, thrA, spdA, spdMsA, skidA, volA; // згладжені в аудіопотоці
-        Biquad r1, r2, r3, screech;
+        Biquad r1, r2, r3, r4, screech;
 
         void Awake()
         {
@@ -54,6 +54,7 @@ namespace Stunt
             source.spatialBlend = 0f; // гравець завжди поруч з камерою
             source.playOnAwake = false;
             source.dopplerLevel = 0f;
+            source.priority = 0; // мотор гравця ніколи не «витісняють» інші звуки (клаксони, дощ)
             source.Play();
         }
 
@@ -105,9 +106,12 @@ namespace Stunt
 
             // Коефіцієнти фільтрів — раз на буфер (за поточними обертами).
             float r = rpmA;
-            r1.SetBandPass(90f + r * 70f, 2.5f, sr);
-            r2.SetBandPass(280f + r * 380f, 2.5f, sr);
-            r3.SetBandPass(1100f + r * 900f, 2f, sr);
+            // Резонанси: корпус/циліндр, вихлопна труба, «хрип» глушника, впуск.
+            // Раніше майже весь звук був нижче 200 Гц — на динаміках ноутбука мотор було ледь чути.
+            r1.SetBandPass(140f + r * 160f, 2.2f, sr);
+            r2.SetBandPass(520f + r * 780f, 2.4f, sr);
+            r3.SetBandPass(1500f + r * 1700f, 2.2f, sr);
+            r4.SetBandPass(3200f + r * 1500f, 1.5f, sr);
             screech.SetBandPass(1350f + 150f * Mathf.Sin(wobble), 6f, sr);
             float envDecay = Mathf.Exp(-1f / (sr * 0.0025f));
             float windK = 1f - Mathf.Exp(-2f * Mathf.PI * 500f / sr);
@@ -135,19 +139,27 @@ namespace Stunt
                         fireEnv = (0.6f + 0.4f * thrA) * (0.8f + 0.4f * Rand01());
                     }
                     fireEnv *= envDecay;
-                    float e = fireEnv * (1f + RandSigned() * (0.3f + 0.7f * thrA));
-                    y = r1.Process(e) + 0.7f * r2.Process(e) + 0.35f * (0.2f + thrA) * r3.Process(e);
-                    y *= 3f;
+                    // Спалах — різкий удар, багатий на гармоніки, з шорсткістю, що росте з газом.
+                    float e = fireEnv * (1f + RandSigned() * (0.35f + 0.65f * thrA));
+                    float body = r1.Process(e);
+                    float pipe = r2.Process(e);
+                    float rasp = r3.Process(e);
+                    float hiss = r4.Process(RandSigned()) * (0.04f + 0.12f * thrA) * (0.4f + rpmA);
+                    y = 0.9f * body + 1.25f * pipe + (0.55f + 0.9f * thrA) * rasp + hiss;
+                    // Трохи «перевантаження» глушника — дає характерний тріск пітбайка.
+                    y = Tanh(y * (3.2f + 2.5f * thrA)) * 1.05f;
                 }
                 else
                 {
                     // Виття мотора: основний тон + гармоніки, гучніше під навантаженням.
-                    float f = (140f + spdMsA * 42f) * pPitch;
+                    // Тон вищий, ніж раніше (на низьких частотах динаміки ноутбука майже не грають).
+                    float f = (220f + spdMsA * 45f) * pPitch;
                     whinePhase1 += f / sr;
                     if (whinePhase1 > 1f) whinePhase1 -= 1f;
                     float ph = whinePhase1 * 2f * Mathf.PI;
                     float load = Mathf.Clamp01(0.15f + thrA * 0.6f + spdA * 0.35f);
-                    float whine = Mathf.Sin(ph) * 0.5f + Mathf.Sin(2f * ph) * 0.22f + Mathf.Sin(3f * ph) * 0.1f;
+                    float whine = Mathf.Sin(ph) * 0.5f + Mathf.Sin(2f * ph) * 0.26f + Mathf.Sin(3f * ph) * 0.14f
+                                  + Mathf.Sin(4f * ph) * 0.08f + Mathf.Sin(6f * ph) * 0.04f;
                     // Писк контролера (ШІМ) — лише під газом.
                     pwmPhase += 3800f * pPitch / sr;
                     if (pwmPhase > 1f) pwmPhase -= 1f;
